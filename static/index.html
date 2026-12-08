@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wine Cellar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="stylesheet" href="menu.css">
+<script src="menu.js"></script>
+<style>
+  :root { --bg:#f8f5f1; --card:#fff; --ink:#221a1c; --muted:#76676b; --line:#e8dfd8; --wine:#5a1a2b; --gold:#a8844e; --ok:#2e7d4f; --warn:#b7791f; --bad:#a33; --serif:'Cormorant Garamond', Georgia, serif; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:14px 20px; background:var(--wine); color:#fff; border-bottom:3px solid var(--gold); }
+  header h1 { margin:0; flex:1; font:500 26px var(--serif); letter-spacing:.12em; text-transform:uppercase; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; }
+  nav button, .btn { border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; background:#fff2; color:#fff; }
+  nav button.on { background:#fff; color:var(--wine); }
+  .btn.primary { background:var(--wine); color:#fff; }
+  .btn.ghost { background:transparent; color:var(--wine); border:1px solid var(--line); }
+  button:disabled { opacity:.35; cursor:default; }
+  main { max-width:1200px; margin:0 auto; padding:20px 16px; }
+  h2.page { font:500 24px var(--serif); margin:0 0 12px; color:var(--wine); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:4px; }
+  input, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  #f-name { min-width:min(320px, 100%); }
+  #status { color:var(--muted); margin:8px 0 0; min-height:1.4em; }
+  #status.err { color:var(--bad); }
+  .toolbar { flex-direction:row; align-items:center; margin-bottom:8px; }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  tr.wine { cursor:pointer; }
+  tr.wine:hover { background:#fbf6f2; }
+  .wname { font:600 17px var(--serif); }
+  .sub { color:var(--muted); font-size:13px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; color:#fff; }
+  .Ready { background:var(--ok); } .Hold { background:var(--warn); } .Past { background:var(--bad); }
+  .qty { display:flex; gap:6px; align-items:center; }
+  .qty button { width:28px; height:28px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .details td { background:#fcf9f6; font-size:14px; }
+  .details dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:0; }
+  .details dt { color:var(--muted); }
+  .details dd { margin:0; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .kpi b { display:block; font:600 32px var(--serif); color:var(--wine); }
+  .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:16px; }
+  .charts .card { height:340px; display:flex; flex-direction:column; }
+  .charts h3 { margin:0 0 8px; font:600 18px var(--serif); }
+  .charts .card div { flex:1; position:relative; min-height:0; }
+  dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
+  dialog::backdrop { background:#0006; }
+  dialog h2 { margin:0; font:500 26px var(--serif); color:var(--wine); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:14px 0; }
+  .seg label { flex:1; flex-direction:row; justify-content:center; padding:10px; cursor:pointer; font-size:14px; color:var(--ink); }
+  .seg input { position:absolute; opacity:0; }
+  .seg label:has(input:checked) { background:var(--wine); color:#fff; }
+  .seg label:has(input:focus-visible) { outline:2px solid var(--gold); outline-offset:-4px; }
+  .opts { display:flex; flex-wrap:wrap; gap:10px; }
+  .opts label { flex:1 1 200px; }
+  .checks { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px; margin:14px 0; }
+  .checks label { flex-direction:row; align-items:center; font-size:14px; color:var(--ink); }
+  .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
+  .hidden { display:none !important; }
+  #printout { display:none; }
+
+  /* ---------- Printed documents ---------- */
+  @page { margin:14mm; }
+  @media print {
+    body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    header, main, dialog { display:none !important; }
+    #printout { display:block; }
+  }
+  /* Stock list: working inventory sheet (the wine menu styles live in menu.css) */
+  .stock { font:10pt/1.35 system-ui, sans-serif; color:#222; }
+  .stock .top { display:flex; justify-content:space-between; align-items:baseline; border-bottom:2pt solid var(--wine); padding-bottom:2mm; }
+  .stock h1 { font:600 22pt var(--serif); color:var(--wine); margin:0; }
+  .stock h2 { font:600 13pt var(--serif); color:var(--wine); margin:6mm 0 1.5mm; break-after:avoid; }
+  .stock table { font-size:9pt; }
+  .stock th { background:#f3ece6; color:#444; font-size:8.5pt; text-transform:uppercase; letter-spacing:.04em; }
+  .stock th, .stock td { padding:1.5mm 2mm; border-bottom:.5pt solid #ddd; }
+  .stock tr { break-inside:avoid; }
+  .stock td.num { text-align:right; font-weight:600; }
+  .stock .tick { width:9mm; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wine Cellar</h1>
+  <nav>
+    <button id="t-cellar" class="on" onclick="tab('cellar')">Cellar</button>
+    <button id="t-out" onclick="tab('out')">Out of stock</button>
+    <button id="t-dash" onclick="tab('dash')">Dashboard</button>
+    <button onclick="openPrint()">Print / PDF</button>
+    <button onclick="window.open('/guest')">Guest menu ↗</button>
+  </nav>
+</header>
+
+<main>
+  <section id="cellar">
+    <div class="card">
+      <form id="add">
+        <label>Wine name<input id="f-name" required maxlength="200" placeholder="e.g. Château Margaux"></label>
+        <label>Vintage<input id="f-vintage" maxlength="10" placeholder="2015 or NV" size="8"></label>
+        <label>Bottles<input id="f-qty" type="number" min="1" value="1" style="width:80px"></label>
+        <label>Stored in<select id="f-loc"><option>Cellar</option><option>Fridge</option></select></label>
+        <button class="btn primary">Add</button>
+      </form>
+      <p id="status" role="status"></p>
+    </div>
+    <div class="card table-wrap">
+      <label class="toolbar">Show&nbsp;
+        <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
+      </label>
+      <table>
+        <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="sub">No wines here — add a bottle above.</p>
+    </div>
+  </section>
+
+  <section id="out" class="hidden">
+    <h2 class="page">Out of stock</h2>
+    <p class="sub">Wines you've finished. Their details are saved, so restocking with + costs nothing to look up.</p>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
+        <tbody id="rows-out"></tbody>
+      </table>
+      <p id="empty-out" class="sub">Nothing is out of stock.</p>
+    </div>
+  </section>
+
+  <section id="dash" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <div class="charts">
+      <div class="card"><h3>Bottles by country</h3><div><canvas id="c-country"></canvas></div></div>
+      <div class="card"><h3>Bottles by style</h3><div><canvas id="c-style"></canvas></div></div>
+      <div class="card"><h3>Cellar vs fridge</h3><div><canvas id="c-loc"></canvas></div></div>
+      <div class="card"><h3>Drinking status</h3><div><canvas id="c-status"></canvas></div></div>
+      <div class="card"><h3>Bottles by vintage</h3><div><canvas id="c-vintage"></canvas></div></div>
+      <div class="card"><h3>Bottles by region (top 10)</h3><div><canvas id="c-region"></canvas></div></div>
+      <div class="card"><h3>Bottles reaching their drink-by year</h3><div><canvas id="c-drinkby"></canvas></div></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="print-dlg">
+  <h2>Print / save as PDF</h2>
+  <div class="seg" role="radiogroup" aria-label="Document">
+    <label><input type="radio" name="ptype" value="menu" checked> Wine menu</label>
+    <label><input type="radio" name="ptype" value="stock"> Stock list</label>
+  </div>
+  <div class="opts" id="menu-opts">
+    <label>Menu title<input id="m-title" maxlength="60"></label>
+    <label>Subtitle<input id="m-sub" maxlength="80"></label>
+  </div>
+  <div class="checks" id="print-fields"></div>
+  <div class="opts">
+    <label id="sort-wrap">Sort / group by
+      <select id="p-sort"><option value="country">Country</option><option value="location">Stored in</option><option value="style">Style</option><option value="name">Name</option><option value="drink_to">Drink-by year</option></select>
+    </label>
+    <label>Which wines
+      <select id="p-only"><option value="all">All in stock</option><option value="Ready">Ready to drink only</option><option value="Cellar">Cellar only</option><option value="Fridge">Fridge only</option><option value="Out" id="opt-out">Out of stock (reorder list)</option></select>
+    </label>
+  </div>
+  <p class="sub">In the print window choose “Save as PDF” as the destination.</p>
+  <div class="row">
+    <button class="btn ghost" onclick="printDlg.close()">Cancel</button>
+    <button class="btn primary" onclick="doPrint()">Print</button>
+  </div>
+</dialog>
+
+<div id="printout"></div>
+
+<script>
+const YEAR = new Date().getFullYear();
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let wines = [];
+const charts = {};
+
+const status = w => YEAR < w.info.drink_from ? 'Hold' : YEAR > w.info.drink_to ? 'Past' : 'Ready';
+const statusLabel = { Ready: 'Ready to drink', Hold: 'Too young', Past: 'Past peak' };
+const inStock = () => wines.filter(w => w.qty > 0);
+const outOfStock = () => wines.filter(w => w.qty === 0);
+const loc = w => w.location || 'Cellar';  // wines added before locations existed
+const sumQty = list => list.reduce((s, w) => s + w.qty, 0);
+
+// Stock-list fields: [id, label, value fn]
+const FIELDS = [
+  ['name', 'Wine', w => w.name],
+  ['producer', 'Producer', w => w.info.producer],
+  ['vintage', 'Vintage', w => w.vintage],
+  ['qty', 'Bottles', w => w.qty],
+  ['location', 'Stored in', loc],
+  ['country', 'Country', w => w.info.country],
+  ['region', 'Region', w => w.info.region],
+  ['grapes', 'Grapes', w => w.info.grapes],
+  ['style', 'Style', w => w.info.style],
+  ['window', 'Drink window', w => `${w.info.drink_from}–${w.info.drink_to}`],
+  ['status', 'Status', w => statusLabel[status(w)]],
+  ['peak', 'Peak', w => w.info.peak],
+  ['price', 'Price', w => w.info.price_estimate],
+  ['score', 'Critic score', w => w.info.critic_score],
+  ['alcohol', 'Alcohol', w => w.info.alcohol],
+  ['temp', 'Serving temp', w => w.info.serving_temp],
+  ['decant', 'Decant', w => w.info.decant],
+  ['notes', 'Tasting notes', w => w.info.tasting_notes],
+  ['food', 'Food pairing', w => w.info.food_pairing],
+  ['tick', 'Count ✓ (blank)', () => ''],
+];
+const MENU_FIELDS = [
+  ['producer', 'Producer'], ['region', 'Region & country'], ['grapes', 'Grapes'], ['notes', 'Tasting notes'],
+  ['food', 'Food pairing'], ['score', 'Critic score'], ['decant', 'Decanting note'], ['price', 'Price'],
+];
+const DEFAULTS = {
+  stock: ['name', 'vintage', 'qty', 'location', 'country', 'region', 'window', 'status', 'tick'],
+  menu: ['producer', 'region', 'grapes', 'notes', 'price'],
+};
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function refresh() {
+  wines = await api('/api/wines');
+  renderTables();
+  if (!$('dash').classList.contains('hidden')) renderDash();
+}
+
+function rowsHtml(list) {
+  return list.map(w => {
+    const i = w.info, s = status(w);
+    return `<tr class="wine" data-key="${esc(w.key)}">
+      <td><span class="wname">${esc(w.name)}</span><div class="sub">${esc(i.producer)}</div></td>
+      <td>${esc(w.vintage)}</td>
+      <td>${esc(i.country)}<div class="sub">${esc(i.region)}</div></td>
+      <td>${esc(i.style)}<div class="sub">${esc(i.grapes)}</div></td>
+      <td>${esc(i.drink_from)}–${esc(i.drink_to)}<div><span class="badge ${s}">${statusLabel[s]}</span></div></td>
+      <td><select class="loc" aria-label="Stored in">${['Cellar', 'Fridge'].map(l => `<option ${loc(w) === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td><div class="qty"><button data-d="-1" aria-label="Remove a bottle" ${w.qty ? '' : 'disabled'}>−</button><b>${w.qty}</b><button data-d="1" aria-label="Add a bottle">+</button></div></td>
+    </tr>
+    <tr class="details hidden"><td colspan="7"><dl>
+      ${FIELDS.slice(11, -1).map(([, l, f]) => `<dt>${l}</dt><dd>${esc(f(w))}</dd>`).join('')}
+    </dl></td></tr>`;
+  }).join('');
+}
+
+function renderTables() {
+  const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name);
+  const list = inStock().filter(w => !f || loc(w) === f).sort(byName), out = outOfStock().sort(byName);
+  $('rows').innerHTML = rowsHtml(list);
+  $('rows-out').innerHTML = rowsHtml(out);
+  $('empty').classList.toggle('hidden', list.length > 0);
+  $('empty-out').classList.toggle('hidden', out.length > 0);
+  $('t-out').textContent = `Out of stock (${out.length})`;
+}
+
+for (const tbody of [$('rows'), $('rows-out')]) {
+  tbody.addEventListener('click', async e => {
+    const tr = e.target.closest('tr.wine');
+    if (!tr || e.target.closest('select')) return;
+    const d = e.target.closest('button')?.dataset.d;
+    if (!d) return tr.nextElementSibling.classList.toggle('hidden');
+    const w = wines.find(w => w.key === tr.dataset.key);
+    if (d < 0 && w.qty === 1 && !confirm(`Remove the last bottle of ${w.name}? It will move to Out of stock.`)) return;
+    try { await api('/api/qty', { key: w.key, qty: w.qty + Number(d) }); await refresh(); }
+    catch (err) { alert(err.message); }
+  });
+  tbody.addEventListener('change', async e => {
+    if (!e.target.matches('select.loc')) return;
+    try { await api('/api/location', { key: e.target.closest('tr').dataset.key, location: e.target.value }); await refresh(); }
+    catch (err) { alert(err.message); }
+  });
+}
+
+$('add').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('f-name').value.trim(), vintage = $('f-vintage').value.trim() || 'NV', qty = +$('f-qty').value, location = $('f-loc').value;
+  const known = wines.some(w => w.key === `${name.toLowerCase().split(/\s+/).join(' ')}|${vintage.toUpperCase()}`);
+  $('status').className = '';
+  $('status').textContent = known ? 'Adding…' : `Looking up ${name} ${vintage}… (can take ~30s)`;
+  e.submitter.disabled = true;
+  try {
+    await api('/api/wines', { name, vintage, qty, location });
+    $('status').textContent = `Added ${qty} × ${name} ${vintage}${known ? ' (used saved info)' : ''}.`;
+    $('add').reset();
+    await refresh();
+  } catch (err) {
+    $('status').className = 'err';
+    $('status').textContent = 'Error: ' + err.message;
+  } finally { e.submitter.disabled = false; }
+});
+
+function tab(t) {
+  for (const s of ['cellar', 'out', 'dash']) {
+    $(s).classList.toggle('hidden', t !== s);
+    $('t-' + s).classList.toggle('on', t === s);
+  }
+  if (t === 'dash') renderDash();
+}
+
+// Sum bottles per group, sorted by count descending
+function tally(fn) {
+  const m = {};
+  for (const w of inStock()) m[fn(w)] = (m[fn(w)] || 0) + w.qty;
+  return Object.entries(m).sort((a, b) => b[1] - a[1]);
+}
+
+const PALETTE = ['#5a1a2b', '#c0587e', '#e8a87c', '#4b6c8a', '#6aa58e', '#d4b85a', '#8c6bb1', '#5b5b5b', '#b33939', '#2e7d7d'];
+const STYLE_COLORS = { Red: '#5a1a2b', White: '#e6d27a', 'Rosé': '#f2a0b5', Sparkling: '#b9c7d6', Dessert: '#d49a3a', Fortified: '#3d1f14', Orange: '#e08a3c' };
+
+function chart(id, type, entries, opts = {}) {
+  charts[id]?.destroy();
+  charts[id] = new Chart($(id), {
+    type,
+    data: { labels: entries.map(e => e[0]), datasets: [{ label: 'Bottles', data: entries.map(e => e[1]), backgroundColor: opts.colors || PALETTE, borderWidth: type === 'doughnut' ? 2 : 0, borderRadius: type === 'bar' ? 4 : 0 }] },
+    options: { maintainAspectRatio: false, indexAxis: opts.horizontal ? 'y' : 'x',
+      plugins: { legend: { display: type === 'doughnut', position: 'right' } },
+      scales: type === 'bar' ? { x: { ticks: { precision: 0 } }, y: { ticks: { precision: 0 } } } : {} },
+  });
+}
+
+function renderDash() {
+  const list = inStock();
+  $('kpis').innerHTML = [
+    ['Bottles', sumQty(list)], ['Different wines', list.length],
+    ['Countries', new Set(list.map(w => w.info.country)).size],
+    ['Ready to drink now', sumQty(list.filter(w => status(w) === 'Ready'))],
+    ['In the fridge', sumQty(list.filter(w => loc(w) === 'Fridge'))],
+    ['Out of stock', outOfStock().length],
+  ].map(([l, v]) => `<div class="kpi"><b>${v}</b>${l}</div>`).join('');
+
+  chart('c-country', 'bar', tally(w => w.info.country), { horizontal: true, colors: '#5a1a2b' });
+  const styles = tally(w => w.info.style);
+  chart('c-style', 'doughnut', styles, { colors: styles.map(s => STYLE_COLORS[s[0]] || '#999') });
+  const locs = tally(loc);
+  chart('c-loc', 'doughnut', locs, { colors: locs.map(l => l[0] === 'Fridge' ? '#4b6c8a' : '#5a1a2b') });
+  chart('c-status', 'bar', ['Hold', 'Ready', 'Past'].map(s => [statusLabel[s], sumQty(list.filter(w => status(w) === s))]),
+    { colors: ['#b7791f', '#2e7d4f', '#aa3333'] });
+  chart('c-vintage', 'bar', tally(w => w.vintage).sort((a, b) => a[0].localeCompare(b[0])), { colors: '#c0587e' });
+  chart('c-region', 'bar', tally(w => w.info.region).slice(0, 10), { horizontal: true, colors: '#4b6c8a' });
+  chart('c-drinkby', 'bar', tally(w => String(w.info.drink_to)).sort((a, b) => a[0] - b[0]), { colors: '#6aa58e' });
+}
+
+// ---------- Print menu ----------
+const printDlg = $('print-dlg');
+const ptype = () => document.querySelector('input[name=ptype]:checked').value;
+
+function renderPrintOptions() {
+  const t = ptype(), saved = store.get('fields-' + t, DEFAULTS[t]);
+  const list = t === 'menu' ? MENU_FIELDS : FIELDS;
+  $('print-fields').innerHTML = list.map(([id, l]) =>
+    `<label><input type="checkbox" value="${id}" ${saved.includes(id) ? 'checked' : ''}> ${l}</label>`).join('');
+  $('menu-opts').classList.toggle('hidden', t !== 'menu');
+  $('sort-wrap').classList.toggle('hidden', t === 'menu');  // the menu is always laid out by style, then country
+  $('opt-out').hidden = t === 'menu';
+  if (t === 'menu' && $('p-only').value === 'Out') $('p-only').value = 'all';
+}
+document.querySelectorAll('input[name=ptype]').forEach(r => r.addEventListener('change', renderPrintOptions));
+
+function openPrint() {
+  $('m-title').value = store.get('menu-title', 'The Wine List');
+  $('m-sub').value = store.get('menu-sub', 'A selection from our cellar');
+  renderPrintOptions();
+  printDlg.showModal();
+}
+
+function chooseWines() {
+  const only = $('p-only').value;
+  if (only === 'Out') return outOfStock();
+  if (only === 'Ready') return inStock().filter(w => status(w) === 'Ready');
+  if (only === 'Cellar' || only === 'Fridge') return inStock().filter(w => loc(w) === only);
+  return inStock();
+}
+
+function stockHtml(list, chosen) {
+  const cols = FIELDS.filter(f => chosen.includes(f[0]));
+  const sortKey = $('p-sort').value;
+  const sortVal = w => sortKey === 'name' ? w.name : sortKey === 'drink_to' ? String(w.info.drink_to)
+                     : sortKey === 'location' ? loc(w) : w.info[sortKey];
+  list = [...list].sort((a, b) => sortVal(a).localeCompare(sortVal(b)) || a.name.localeCompare(b.name));
+  const table = rows => `<table><thead><tr>${cols.map(c => `<th class="${c[0] === 'tick' ? 'tick' : ''}">${c[0] === 'tick' ? 'Count' : c[1]}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(w => `<tr>${cols.map(c => `<td class="${c[0] === 'qty' ? 'num' : ''}">${esc(c[2](w))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const grouped = ['country', 'style', 'location'].includes(sortKey);
+  const title = $('p-only').value === 'Out' ? 'Reorder List' : 'Stock List';
+  return `<div class="stock">
+    <div class="top"><h1>${title}</h1><span>${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })} · ${sumQty(list)} bottles · ${list.length} wines</span></div>
+    ${grouped ? Object.entries(groupBy(list, sortVal)).map(([g, ws]) => `<h2>${esc(g)} <small>(${sumQty(ws)} bottles)</small></h2>${table(ws)}`).join('') : table(list)}
+  </div>`;
+}
+
+async function doPrint() {
+  const t = ptype();
+  const chosen = [...$('print-fields').querySelectorAll('input:checked')].map(c => c.value);
+  store.set('fields-' + t, chosen);
+  const list = chooseWines();
+  if (!list.length) return alert('No wines match that selection.');
+  if (t === 'menu') {
+    store.set('menu-title', $('m-title').value);
+    store.set('menu-sub', $('m-sub').value);
+    $('printout').innerHTML = menuHtml(list, Object.fromEntries(chosen.map(c => [c, true])), $('m-title').value, $('m-sub').value);
+  } else {
+    $('printout').innerHTML = stockHtml(list, chosen);
+  }
+  printDlg.close();
+  // the printout is hidden on screen, so make sure the menu typeface has loaded before printing
+  try { await Promise.all(['500 1em', '600 1em', 'italic 400 1em'].map(f => document.fonts.load(`${f} "Cormorant Garamond"`))); } catch {}
+  window.print();
+}
+
+refresh().catch(err => { $('status').className = 'err'; $('status').textContent = 'Could not load cellar: ' + err.message; });
+</script>
+</body>
+</html>

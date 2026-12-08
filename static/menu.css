@@ -1,0 +1,21 @@
+/* Restaurant-style wine list, used by the printed menu and the /guest page. */
+.menu { --serif:'Cormorant Garamond', Georgia, serif; --gold:#a8844e; --wine:#5a1a2b;
+  font-family:var(--serif); color:#1d1517; max-width:165mm; margin:0 auto; }
+.menu .masthead { text-align:center; margin:6mm 0 4mm; }
+.menu .orn { color:var(--gold); font-size:13pt; letter-spacing:.6em; }
+.menu .masthead h1 { font-weight:500; font-size:32pt; letter-spacing:.2em; text-transform:uppercase; margin:2mm 0 0; }
+.menu .masthead p { font-style:italic; font-size:13pt; margin:1mm 0 0; color:#5c4b50; }
+.menu .rule { border:0; border-top:.6pt solid var(--gold); width:40mm; margin:5mm auto; }
+.menu section { margin-top:8mm; }
+.menu h2 { text-align:center; font-weight:500; font-size:14pt; letter-spacing:.32em; text-transform:uppercase; color:var(--wine); margin:0; break-after:avoid; }
+.menu h2::after { content:''; display:block; width:18mm; margin:2mm auto 0; border-top:.6pt solid var(--gold); }
+.menu h3 { text-align:center; font-style:italic; font-weight:400; font-size:12.5pt; color:var(--gold); margin:5mm 0 2.5mm; break-after:avoid; }
+.menu .entry { display:flex; align-items:baseline; gap:3mm; margin:0 0 4mm; break-inside:avoid; }
+.menu .entry .main { flex:1; }
+.menu .name { font-size:13.5pt; font-weight:600; }
+.menu .vint { font-weight:400; margin-left:2mm; }
+.menu .meta { font-size:11pt; font-variant:small-caps; letter-spacing:.05em; color:#5c4b50; }
+.menu .note { font-style:italic; font-size:11pt; margin-top:.5mm; }
+.menu .price { font-size:13pt; white-space:nowrap; }
+.menu .lead { flex:0 1 25mm; border-bottom:.6pt dotted #b9a88f; transform:translateY(-1mm); }
+.menu footer { text-align:center; font-style:italic; font-size:10.5pt; color:#5c4b50; margin-top:10mm; }

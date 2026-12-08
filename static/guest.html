@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wine List</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="menu.css">
+<script src="menu.js"></script>
+<style>
+  body { margin:0; background:#efe8de; padding:24px 16px; }
+  .paper { background:#fffdf8; max-width:760px; margin:0 auto; padding:40px 28px 32px; border:1px solid #e2d6c4;
+           box-shadow:0 10px 30px #5a1a2b1a; outline:1px solid #a8844e55; outline-offset:-12px; }
+  .menu { max-width:none; }
+  .empty { text-align:center; font:italic 20px 'Cormorant Garamond', Georgia, serif; color:#5c4b50; }
+  @media (max-width:520px) { .paper { padding:28px 18px; } .menu .masthead h1 { font-size:24pt; } }
+</style>
+</head>
+<body>
+<div class="paper" id="menu"><p class="empty">Loading the wine list…</p></div>
+<script>
+fetch('/api/menu').then(r => r.json()).then(list => {
+  document.getElementById('menu').innerHTML = list.length
+    ? menuHtml(list, { producer: true, region: true, grapes: true, notes: true, food: true }, 'The Wine List', 'A selection from our cellar')
+    : '<p class="empty">The cellar is resting tonight. Please ask your host.</p>';
+}).catch(() => { document.getElementById('menu').innerHTML = '<p class="empty">The wine list is unavailable right now.</p>'; });
+</script>
+</body>
+</html>
