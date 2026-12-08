@@ -21,4 +21,13 @@ export ANTHROPIC_API_KEY=sk-ant-...
 
 Don't put a tunnel or reverse proxy (ngrok, Cloudflare Tunnel, nginx) in front of the server: requests would then look like they come from this computer and get full access.
 
+## Deploy
+
+Every push to `main` runs the tests and, if they pass, deploys to https://wine.michaelrbparker.com through GitHub Actions (`.github/workflows/deploy.yml`).
+
+- **Server layout:** a `wine` user owns `/srv/wine-dashboard` (`app/`, `data/data.json`, `venv/`, `env`), and the app runs as the `wine-dashboard` systemd service on 127.0.0.1:8000. nginx sits in front and Cloudflare provides HTTPS.
+- **Access:** the admin pages need the nginx login (user `admin`). `/guest` is public and read-only.
+- **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, and `ANTHROPIC_API_KEY`. Set the API key with `gh secret set ANTHROPIC_API_KEY`, then re-run the workflow.
+- **Server data:** deploys never touch `data/data.json`. The first deploy seeds it from `demo_data.json`.
+
 `data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py`.

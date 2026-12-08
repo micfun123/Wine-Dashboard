@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # matches the server
+
+      - name: Test
+        run: |
+          pip install -q -r requirements.txt
+          python test_server.py
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          rsync -az --delete --exclude .git --exclude .github --exclude .env --exclude data.json \
+            ./ "wine@$HOST:/srv/wine-dashboard/app/"
+          # Only overwrite the server's API key when the secret is set
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" | ssh "wine@$HOST" 'cat > /srv/wine-dashboard/env'
+          fi
+          ssh "wine@$HOST" '
+            set -e
+            cd /srv/wine-dashboard
+            [ -f data/data.json ] || cp app/demo_data.json data/data.json  # first deploy: start with the demo cellar
+            venv/bin/pip install -q -r app/requirements.txt
+            sudo systemctl restart wine-dashboard
+            sleep 2
+            curl -fsS -o /dev/null http://127.0.0.1:8000/guest && echo "Deployed and healthy"'
