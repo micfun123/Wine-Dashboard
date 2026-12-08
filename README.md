@@ -17,7 +17,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 - **Print / PDF**: two documents, each with tick boxes for what to include:
   - **Wine menu**: an elegant restaurant-style wine list, grouped by style then country, with your own title.
   - **Stock list**: an inventory table you can sort or group, with a blank "Count" column for stocktakes. Choose "Out of stock" to print a reorder list.
-- **Guest menu** (`/guest`): a read-only wine list to share. To let guests on your Wi-Fi open it, start with `HOST=0.0.0.0 .venv/bin/python server.py`; the server prints the link. Other devices can only see the guest menu. Everything else (the admin page, adding wines, changing stock) works only from this computer.
+- **Guest menu** (`/guest`): a read-only list of the in-stock wines that are ready to drink, to share. To let guests on your Wi-Fi open it, start with `HOST=0.0.0.0 .venv/bin/python server.py`; the server prints the link. Other devices can only see the guest menu. Everything else (the admin page, adding wines, changing stock) works only from this computer.
 
 Without `ADMIN_PASSWORD`, the admin side works only from this computer, and requests through a proxy or tunnel are refused. Set `ADMIN_PASSWORD=...` to enable the login page instead.
 

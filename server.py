@@ -206,9 +206,11 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/wines":
             with LOCK:
                 return self.send_json(200, list(load().values()))
-        if path == "/api/menu":  # in-stock wines without counts or storage location
+        if path == "/api/menu":  # in-stock, ready-to-drink wines without counts or storage location
+            year = time.localtime().tm_year
             with LOCK:
-                wines = [w for w in load().values() if w["qty"] > 0]
+                wines = [w for w in load().values()
+                         if w["qty"] > 0 and w["info"]["drink_from"] <= year <= w["info"]["drink_to"]]
             return self.send_json(200, [{k: w[k] for k in ("name", "vintage", "info")} for w in wines])
         if path == "/guest":
             self.path = "/guest.html"
