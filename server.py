@@ -225,7 +225,9 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, KeyError, TypeError) as e:
             self.send_json(400, {"error": str(e)})
         except Exception as e:  # API/network errors: report to the page instead of dropping the connection
-            self.send_json(502, {"error": str(e)})
+            # not 502: Cloudflare swaps an origin 502's body for its own page, hiding this message
+            print(f"lookup/update failed: {e!r}", flush=True)
+            self.send_json(500, {"error": f"{type(e).__name__}: {e}"})
 
     def login(self):
         if not ADMIN_PASSWORD:
