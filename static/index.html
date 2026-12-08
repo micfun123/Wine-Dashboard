@@ -9,6 +9,7 @@
 <!-- third-party files must not block the page from showing -->
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chartjs-chart-geo@4.3.4/build/index.umd.min.js"></script>
 <link rel="stylesheet" href="menu.css">
 <script src="menu.js"></script>
 <script src="scan.js"></script>
@@ -84,6 +85,7 @@
   .charts .card { height:340px; display:flex; flex-direction:column; }
   .charts h3 { margin:0 0 8px; font:600 18px var(--serif); }
   .charts .card div { flex:1; position:relative; min-height:0; }
+  .charts .card.wide { grid-column:1 / -1; height:440px; }
   dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
   dialog::backdrop { background:#0006; }
   dialog h2 { margin:0; font:500 26px var(--serif); color:var(--wine); }
@@ -130,7 +132,7 @@
     tr.details td { display:block; padding:10px; border-bottom:1px solid var(--line); }
     .details dl { grid-template-columns:1fr; gap:0; }
     .details dd { margin-bottom:8px; }
-    .charts .card { height:300px; }
+    .charts .card, .charts .card.wide { height:300px; }
   }
   #printout { display:none; }
 
@@ -221,6 +223,7 @@
   <section id="dash" class="hidden">
     <div class="kpis" id="kpis"></div>
     <div class="charts">
+      <div class="card wide"><h3>Bottles around the world</h3><div><canvas id="c-map" role="img" aria-label="World map shaded by bottles per country"></canvas></div></div>
       <div class="card"><h3>Bottles by country</h3><div><canvas id="c-country"></canvas></div></div>
       <div class="card"><h3>Estimated value by country</h3><div><canvas id="c-value"></canvas></div></div>
       <div class="card"><h3>Most valuable holdings</h3><div><canvas id="c-topvalue"></canvas></div></div>
@@ -229,6 +232,7 @@
       <div class="card"><h3>Drinking status</h3><div><canvas id="c-status"></canvas></div></div>
       <div class="card"><h3>Bottles by vintage</h3><div><canvas id="c-vintage"></canvas></div></div>
       <div class="card"><h3>Bottles by region (top 10)</h3><div><canvas id="c-region"></canvas></div></div>
+      <div class="card"><h3>Bottles by grape (top 12)</h3><div><canvas id="c-grape"></canvas></div></div>
       <div class="card"><h3>Bottles reaching their drink-by year</h3><div><canvas id="c-drinkby"></canvas></div></div>
     </div>
   </section>
@@ -533,6 +537,36 @@ function renderDash() {
   chart('c-vintage', 'bar', tally(w => w.vintage).sort((a, b) => a[0].localeCompare(b[0])), { colors: '#c0587e' });
   chart('c-region', 'bar', tally(w => w.info.region).slice(0, 10), { horizontal: true, colors: '#4b6c8a' });
   chart('c-drinkby', 'bar', tally(w => String(w.info.drink_to)).sort((a, b) => a[0] - b[0]), { colors: '#6aa58e' });
+  chart('c-grape', 'bar', grapeTally(list).slice(0, 12), { horizontal: true, colors: '#6b8f3a' });
+  renderMap().catch(() => $('c-map').closest('.card').classList.add('hidden'));  // map is a nice-to-have: hide it if the CDN is unreachable
+}
+
+// A blend counts towards each of its grapes, so totals add up to more than the bottle count.
+function grapeTally(list) {
+  const m = {};
+  for (const w of list)
+    for (const g of new Set(String(w.info.grapes || '').split(/[,&/]/).map(s => s.trim()).filter(Boolean))) m[g] = (m[g] || 0) + w.qty;
+  return Object.entries(m).sort((a, b) => b[1] - a[1]);
+}
+
+// shortcut: only the common mismatches with world-atlas names are mapped; add more if a country is missing from the map
+const MAP_NAMES = { 'United States': 'United States of America', USA: 'United States of America', UK: 'United Kingdom', England: 'United Kingdom', Scotland: 'United Kingdom', 'Czech Republic': 'Czechia' };
+let world;  // world outlines, fetched once
+async function renderMap() {
+  world ||= fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => { if (!r.ok) throw r; return r.json(); });
+  const topo = await world;
+  const outline = ChartGeo.topojson.feature(topo, topo.objects.countries).features.filter(f => f.properties.name !== 'Antarctica');
+  const bottles = Object.fromEntries(tally(w => MAP_NAMES[w.info.country] || w.info.country));
+  const held = outline.filter(f => bottles[f.properties.name]);
+  charts['c-map']?.destroy();
+  charts['c-map'] = new Chart($('c-map'), {
+    type: 'choropleth',
+    data: { labels: held.map(f => f.properties.name),
+            datasets: [{ label: 'Bottles', outline, data: held.map(f => ({ feature: f, value: bottles[f.properties.name] })) }] },
+    options: { maintainAspectRatio: false, showOutline: true, plugins: { legend: { display: false } },
+      scales: { projection: { axis: 'x', projection: 'equalEarth' },
+                color: { axis: 'x', interpolate: t => `rgba(90, 26, 43, ${0.25 + 0.75 * t})`, legend: { position: 'bottom-left' } } } },
+  });
 }
 
 // ---------- Print menu ----------
