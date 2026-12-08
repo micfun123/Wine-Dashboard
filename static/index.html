@@ -11,6 +11,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link rel="stylesheet" href="menu.css">
 <script src="menu.js"></script>
+<script src="scan.js"></script>
 <style>
   :root { --bg:#f8f5f1; --card:#fff; --ink:#221a1c; --muted:#76676b; --line:#e8dfd8; --wine:#5a1a2b; --gold:#a8844e; --ok:#2e7d4f; --warn:#b7791f; --bad:#a33; --serif:'Cormorant Garamond', Georgia, serif; }
   * { box-sizing: border-box; }
@@ -32,6 +33,17 @@
   #f-name { min-width:min(320px, 100%); }
   #status { color:var(--muted); margin:8px 0 0; min-height:1.4em; }
   .seg.mode { flex-basis:100%; margin:4px 0; }
+  .paper { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .paper .btn { font-size:14px; text-decoration:none; }
+  .paper label.btn { flex-direction:row; color:var(--wine); }
+  #scan-img { max-width:100%; border:1px solid var(--line); margin:6px 0; }
+  .srow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:8px 6px; border-bottom:1px solid var(--line); }
+  .srow.unsure { background:#fff6dc; }
+  .srow .s-name { flex:1 1 200px; min-width:0; }
+  .srow .s-vint { width:76px; } .srow .s-qty { width:68px; }
+  .srow .s-status { flex-basis:100%; font-size:12px; color:var(--muted); }
+  .srow .s-status:empty { display:none; }
+  .srow .s-status.err { color:var(--bad); }
   #manual { flex-basis:100%; margin:0; padding:12px; border:1px solid var(--line); border-radius:10px;
             display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
   #manual legend { padding:0 6px; font:600 16px var(--serif); color:var(--wine); }
@@ -171,6 +183,10 @@
         <button class="btn primary">Add</button>
       </form>
       <p id="status" role="status"></p>
+      <div class="paper">
+        <a class="btn ghost" href="/form" target="_blank">Print paper form</a>
+        <label class="btn ghost">Scan filled form<input type="file" id="scan-file" accept="image/*" hidden></label>
+      </div>
     </div>
     <div class="card table-wrap">
       <label class="toolbar">Show&nbsp;
@@ -235,6 +251,18 @@
   <div class="row">
     <button class="btn ghost" onclick="printDlg.close()">Cancel</button>
     <button class="btn primary" onclick="doPrint()">Print</button>
+  </div>
+</dialog>
+
+<dialog id="scan-dlg">
+  <h2>Scanned wines</h2>
+  <p class="sub" id="scan-note"></p>
+  <details><summary class="sub">Show the scanned page</summary><img id="scan-img" alt="The scanned form, straightened"></details>
+  <div id="scan-rows"></div>
+  <p class="sub">New wines are looked up automatically (about 1p each). Wines you already have just get more bottles.</p>
+  <div class="row">
+    <button class="btn ghost" onclick="$('scan-dlg').close()">Close</button>
+    <button class="btn primary" id="scan-add">Add ticked wines</button>
   </div>
 </dialog>
 
@@ -561,6 +589,72 @@ async function doPrint() {
   try { await Promise.all(['500 1em', '600 1em', 'italic 400 1em'].map(f => document.fonts.load(`${f} "Cormorant Garamond"`))); } catch {}
   window.print();
 }
+
+// ---------- Paper form: scan, review, add ----------
+$('scan-file').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';  // allow picking the same photo again
+  if (!file) return;
+  const st = $('status');
+  st.className = '';
+  try {
+    st.textContent = 'Straightening the photo…';
+    const { dataUrl, straightened } = await Scan.prepare(file);
+    st.textContent = 'Reading the handwriting… (can take ~20s)';
+    const { wines: found } = await api('/api/scan', { image: dataUrl.split(',')[1] });
+    st.textContent = '';
+    showScan(found, dataUrl, straightened);
+  } catch (err) {
+    st.className = 'err';
+    st.textContent = 'Scan failed: ' + err.message;
+  }
+});
+
+function showScan(found, dataUrl, straightened) {
+  $('scan-img').src = dataUrl;
+  const unsure = found.filter(w => w.unsure).length;
+  $('scan-note').textContent = [
+    found.length ? `Found ${found.length} wine${found.length === 1 ? '' : 's'}. Check them, untick any you don't want, then add.` : 'No wines were found on the form.',
+    unsure ? `${unsure} highlighted row${unsure === 1 ? ' was' : 's were'} hard to read.` : '',
+    straightened ? '' : 'The corner squares were not found, so the photo was used as it was. Keep all four squares in view for best results.',
+  ].filter(Boolean).join(' ');
+  $('scan-rows').innerHTML = found.map(w => `<div class="srow${w.unsure ? ' unsure' : ''}">
+      <input type="checkbox" checked aria-label="Include this wine">
+      <input class="s-name" value="${esc(w.name)}" maxlength="200" aria-label="Wine name">
+      <input class="s-vint" value="${esc(w.vintage)}" maxlength="10" aria-label="Vintage">
+      <input class="s-qty" type="number" min="1" value="${esc(w.qty)}" aria-label="Bottles">
+      <select class="s-loc" aria-label="Stored in">${['Cellar', 'Fridge'].map(l => `<option ${w.location === l ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="s-status">${w.unsure ? 'Please check this one' : ''}</span>
+    </div>`).join('');
+  $('scan-add').disabled = !found.length;
+  $('scan-dlg').showModal();
+}
+
+$('scan-add').addEventListener('click', async () => {
+  const rows = [...$('scan-rows').querySelectorAll('.srow')]
+    .filter(r => r.querySelector('input[type=checkbox]').checked && !r.dataset.done);
+  $('scan-add').disabled = true;
+  let failed = 0;
+  for (const r of rows) {  // one at a time: each new wine may run a lookup
+    const q = s => r.querySelector(s), status = q('.s-status');
+    status.className = 's-status';
+    status.textContent = 'Adding…';
+    try {
+      await api('/api/wines', { name: q('.s-name').value.trim(), vintage: q('.s-vint').value.trim() || 'NV',
+                                qty: +q('.s-qty').value, location: q('.s-loc').value });
+      status.textContent = '✓ Added';
+      r.dataset.done = '1';  // so a retry after an error doesn't add it twice
+      q('input[type=checkbox]').disabled = true;
+    } catch (err) {
+      failed++;
+      status.className = 's-status err';
+      status.textContent = err.message;
+    }
+  }
+  $('scan-add').disabled = false;
+  await refresh();
+  if (!failed) $('scan-dlg').close();
+});
 
 refresh().catch(err => { $('status').className = 'err'; $('status').textContent = 'Could not load cellar: ' + err.message; });
 </script>

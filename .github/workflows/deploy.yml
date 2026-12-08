@@ -21,6 +21,7 @@ jobs:
         run: |
           pip install -q -r requirements.txt
           python test_server.py
+          node test_scan.js
 
       - name: Set up SSH
         env:

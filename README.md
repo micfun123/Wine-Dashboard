@@ -12,6 +12,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 - **Cellar**: add wines, change bottle counts with − / +, set each wine as stored in the Cellar or the Fridge (and filter by it). Click a row for full details.
+- **Paper form**: "Print paper form" gives an A4 sheet to fill in by hand. Photograph or scan it and use "Scan filled form": the page finds the four black corner squares, straightens the photo, and Claude reads the handwriting. You review and correct the wines before anything is added.
 - **Out of stock**: wines you've finished. Their details stay saved, so + restocks them with no lookup.
 - **Dashboard**: charts by country, style, location, drinking status, vintage, region and drink-by year.
 - **Print / PDF**: two documents, each with tick boxes for what to include:
@@ -30,4 +31,4 @@ Every push to `main` runs the tests and, if they pass, deploys to https://wine.m
 - **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `ANTHROPIC_API_KEY` and `ADMIN_PASSWORD`. Change one with `gh secret set <NAME>`, then re-run the workflow (`gh workflow run deploy.yml`). A deploy without `ADMIN_PASSWORD` is refused.
 - **Server data:** deploys never touch `data/data.json`. The first deploy seeds it from `demo_data.json`.
 
-`data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py`.
+`data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py` and `node test_scan.js`.
