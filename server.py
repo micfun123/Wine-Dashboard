@@ -167,7 +167,9 @@ class Handler(SimpleHTTPRequestHandler):
         return valid_session(self.headers.get("Cookie")) if ADMIN_PASSWORD else self.is_local()
 
     def cookie(self, value, max_age):
-        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        # Cloudflare reaches nginx over http, so its CF-Visitor header carries the visitor's real scheme
+        https = self.headers.get("X-Forwarded-Proto") == "https" or '"https"' in self.headers.get("CF-Visitor", "")
+        secure = "; Secure" if https else ""
         return f"session={value}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Lax{secure}"
 
     def do_GET(self):

@@ -104,6 +104,8 @@ class LoginTest(unittest.TestCase):
         cookie = r.getheader("Set-Cookie")
         self.assertIn("HttpOnly", cookie)
         self.assertIn("Secure", cookie)
+        cf = self.req("POST", "/api/login", {"password": "correct horse"}, {"CF-Visitor": '{"scheme":"https"}'})
+        self.assertIn("Secure", cf.getheader("Set-Cookie"))
         jar = {"Cookie": cookie.split(";")[0]}
         self.assertEqual(self.req("GET", "/", headers=jar).status, 200)
         self.assertEqual(self.req("GET", "/api/wines", headers=jar).status, 200)
