@@ -31,6 +31,13 @@
   input, select { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   #f-name { min-width:min(320px, 100%); }
   #status { color:var(--muted); margin:8px 0 0; min-height:1.4em; }
+  .seg.mode { flex-basis:100%; margin:4px 0; }
+  #manual { flex-basis:100%; margin:0; padding:12px; border:1px solid var(--line); border-radius:10px;
+            display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  #manual legend { padding:0 6px; font:600 16px var(--serif); color:var(--wine); }
+  #manual .wide { grid-column:1 / -1; }
+  #manual input, #manual select, #manual textarea { width:100%; min-width:0; }
+  textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
   #status.err { color:var(--bad); }
   .toolbar { flex-direction:row; align-items:center; margin-bottom:8px; }
   .table-wrap { overflow-x:auto; }
@@ -87,8 +94,8 @@
     main { padding:14px 12px; }
     .card { padding:12px; }
     input, select { font-size:16px; }  /* below 16px, iPhones zoom in on the field */
-    #add label:first-child { flex:1 1 100%; }
-    #add label:first-child input { min-width:0; width:100%; }
+    #add > label:first-child { flex:1 1 100%; }
+    #add > label:first-child input { min-width:0; width:100%; }
     #add .btn { flex:1; padding:10px; }
     .table-wrap { overflow-x:visible; }
     table, tbody { display:block; }
@@ -154,6 +161,13 @@
         <label>Vintage<input id="f-vintage" maxlength="10" placeholder="2015 or NV" size="8"></label>
         <label>Bottles<input id="f-qty" type="number" min="1" value="1" style="width:80px"></label>
         <label>Stored in<select id="f-loc"><option>Cellar</option><option>Fridge</option></select></label>
+        <div class="seg mode" role="radiogroup" aria-label="Wine details">
+          <label><input type="radio" name="mode" value="lookup" checked> Look up automatically</label>
+          <label><input type="radio" name="mode" value="manual"> Enter details myself</label>
+        </div>
+        <fieldset id="manual" class="hidden" disabled>
+          <legend>Wine details</legend>
+        </fieldset>
         <button class="btn primary">Add</button>
       </form>
       <p id="status" role="status"></p>
@@ -353,17 +367,57 @@ for (const tbody of [$('rows'), $('rows-out')]) {
   });
 }
 
+// Hand-entered details: [field, label, input type, required, placeholder]
+const DETAIL_FIELDS = [
+  ['producer', 'Producer', 'text', false, 'e.g. Château Margaux'],
+  ['country', 'Country', 'text', true, 'e.g. France'],
+  ['region', 'Region', 'text', false, 'e.g. Bordeaux – Margaux'],
+  ['grapes', 'Grapes', 'text', false, 'e.g. Cabernet Sauvignon, Merlot'],
+  ['style', 'Style', 'style', true],
+  ['drink_from', 'Drink from (year)', 'number', true, 'e.g. 2025'],
+  ['drink_to', 'Drink by (year)', 'number', true, 'e.g. 2040'],
+  ['peak', 'Peak', 'text', false, 'e.g. 2030–2035'],
+  ['price_estimate', 'Price per bottle', 'text', false, 'e.g. £45'],
+  ['critic_score', 'Critic score', 'text', false, 'e.g. 94 pts'],
+  ['alcohol', 'Alcohol', 'text', false, 'e.g. 13.5%'],
+  ['serving_temp', 'Serving temp', 'text', false, 'e.g. 16–18°C'],
+  ['decant', 'Decant', 'text', false, 'e.g. 1 hour'],
+  ['tasting_notes', 'Tasting notes', 'textarea', false, ''],
+  ['food_pairing', 'Food pairing', 'textarea', false, ''],
+];
+$('manual').insertAdjacentHTML('beforeend', DETAIL_FIELDS.map(([f, l, type, req, ph]) => {
+  const attrs = `id="d-${f}" ${req ? 'required' : ''} ${ph ? `placeholder="${ph}"` : ''}`;
+  const input = type === 'style' ? `<select ${attrs}>${['Red', 'White', 'Rosé', 'Sparkling', 'Dessert', 'Fortified', 'Orange'].map(s => `<option>${s}</option>`).join('')}</select>`
+    : type === 'textarea' ? `<textarea ${attrs} rows="2" maxlength="1000"></textarea>`
+    : type === 'number' ? `<input type="number" min="1800" max="2200" ${attrs}>`
+    : `<input maxlength="200" ${attrs}>`;
+  return `<label class="${type === 'textarea' ? 'wide' : ''}">${l}${req ? ' *' : ''}${input}</label>`;
+}).join(''));
+
+const addMode = () => document.querySelector('input[name=mode]:checked').value;
+function syncMode() {
+  const manual = addMode() === 'manual';
+  $('manual').classList.toggle('hidden', !manual);
+  $('manual').disabled = !manual;  // disabled fields are skipped by the browser's required-field check
+}
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', syncMode));
+
 $('add').addEventListener('submit', async e => {
   e.preventDefault();
   const name = $('f-name').value.trim(), vintage = $('f-vintage').value.trim() || 'NV', qty = +$('f-qty').value, location = $('f-loc').value;
   const known = wines.some(w => w.key === `${name.toLowerCase().split(/\s+/).join(' ')}|${vintage.toUpperCase()}`);
+  const mode = addMode(), manual = mode === 'manual' && !known;
+  const info = manual ? Object.fromEntries(DETAIL_FIELDS.map(([f, , type]) =>
+    [f, type === 'number' ? Number($('d-' + f).value) : $('d-' + f).value.trim()])) : undefined;
   $('status').className = '';
-  $('status').textContent = known ? 'Adding…' : `Looking up ${name} ${vintage}… (can take ~30s)`;
+  $('status').textContent = known ? 'Adding…' : manual ? 'Saving…' : `Looking up ${name} ${vintage}… (can take ~30s)`;
   e.submitter.disabled = true;
   try {
-    await api('/api/wines', { name, vintage, qty, location });
-    $('status').textContent = `Added ${qty} × ${name} ${vintage}${known ? ' (used saved info)' : ''}.`;
+    await api('/api/wines', { name, vintage, qty, location, info });
+    $('status').textContent = `Added ${qty} × ${name} ${vintage}${known ? ' (already saved, so its details were kept)' : ''}.`;
     $('add').reset();
+    document.querySelector(`input[name=mode][value=${mode}]`).checked = true;  // stay in the same mode for the next wine
+    syncMode();
     await refresh();
   } catch (err) {
     $('status').className = 'err';

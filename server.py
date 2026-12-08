@@ -104,12 +104,29 @@ def valid_session(cookie_header: str) -> bool:
     return expires.isdigit() and int(expires) > time.time() and hmac.compare_digest(token.value, session_token(int(expires)))
 
 
-def add_wine(name: str, vintage: str, qty: int, location: str = "Cellar") -> dict:
-    """Add bottles. Only calls Claude the first time a name+vintage is seen."""
+def check_manual(info) -> dict:
+    """Validate details typed in by hand (instead of a Claude lookup)."""
+    if not isinstance(info, dict):
+        raise ValueError("info must be an object")
+    wine = WineInfo.model_validate(info).model_dump()  # pydantic's ValidationError is a ValueError
+    for field, value in wine.items():
+        if isinstance(value, str):
+            wine[field] = value.strip()
+            if len(wine[field]) > 1000:
+                raise ValueError(f"{field} is too long (max 1000 characters)")
+    if not wine["country"]:
+        raise ValueError("country is required")
+    if not 1800 <= wine["drink_from"] <= wine["drink_to"] <= 2200:
+        raise ValueError("drink window must be years with 'from' no later than 'to'")
+    return wine
+
+
+def add_wine(name: str, vintage: str, qty: int, location: str = "Cellar", manual: dict | None = None) -> dict:
+    """Add bottles. A new wine gets the hand-entered details, or else one Claude lookup."""
     key = key_of(name, vintage)
     with LOCK:
         cached = key in load()
-    info = None if cached else lookup(name, vintage)
+    info = None if cached else (manual or lookup(name, vintage))
     with LOCK:
         wines = load()
         if key in wines:
@@ -216,7 +233,8 @@ class Handler(SimpleHTTPRequestHandler):
                 name, vintage = str(body["name"]).strip(), str(body.get("vintage") or "NV").strip()
                 if not name or len(name) > 200 or len(vintage) > 10 or qty < 1:
                     raise ValueError("need a name (≤200 chars), vintage (≤10 chars) and qty ≥ 1")
-                return self.send_json(200, add_wine(name, vintage, qty, location))
+                manual = check_manual(body["info"]) if body.get("info") is not None else None
+                return self.send_json(200, add_wine(name, vintage, qty, location, manual))
             if self.path == "/api/qty":
                 return self.send_json(200, set_qty(str(body["key"]), qty))
             if self.path == "/api/location":

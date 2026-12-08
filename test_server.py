@@ -33,6 +33,20 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(server.add_wine("Loc Test", "2010", 1, "Fridge")["location"], "Fridge")  # restock
 
 
+class ManualTest(unittest.TestCase):
+    def test_manual_details_skip_lookup(self):
+        server.lookup = lambda n, v: self.fail("should not call Claude")
+        w = server.add_wine("Hand Typed", "2019", 2, "Cellar", server.check_manual(dict(FAKE, region="  Rioja  ")))
+        self.assertEqual(w["info"]["region"], "Rioja")
+        self.assertEqual(server.add_wine("Hand Typed", "2019", 1)["qty"], 3)  # now cached
+
+    def test_manual_details_validated(self):
+        for bad in (dict(FAKE, drink_from=2040, drink_to=2030), dict(FAKE, style="Blue"),
+                    dict(FAKE, country=" "), dict(FAKE, drink_to="soon"), "not an object"):
+            with self.assertRaises(ValueError):
+                server.check_manual(bad)
+
+
 class GuestTest(unittest.TestCase):
     """A device on the network may only read the guest menu."""
 

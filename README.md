@@ -1,6 +1,6 @@
 # Wine Dashboard
 
-Track your wine cellar. Add a wine by name and vintage; Claude (Haiku, with web search) looks up the producer, region, grapes, drinking window, price, scores, tasting notes and food pairing. Results are cached in `data.json`, so adding more bottles of a wine you already have costs no tokens.
+Track your wine cellar. Add a wine by name and vintage, then either type in its details yourself (free) or let Claude (Haiku, with web search) look up the producer, region, grapes, drinking window, price, scores, tasting notes and food pairing. Results are cached in `data.json`, so adding more bottles of a wine you already have costs no tokens.
 
 ## Run
 
