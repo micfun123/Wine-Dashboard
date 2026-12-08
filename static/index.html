@@ -41,8 +41,15 @@
   tr.wine:hover { background:#fbf6f2; }
   .wname { font:600 17px var(--serif); }
   .sub { color:var(--muted); font-size:13px; }
-  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; color:#fff; }
-  .Ready { background:var(--ok); } .Hold { background:var(--warn); } .Past { background:var(--bad); }
+  /* drinking-window timeline: shared scale per table, so the "now" markers line up down the rows */
+  td.win { min-width:150px; }
+  .tl { position:relative; height:12px; margin:4px 0 5px; }
+  .tl::before { content:''; position:absolute; left:0; right:0; top:4px; height:4px; border-radius:2px; background:#eee5dd; }
+  .tl-win { position:absolute; top:4px; height:4px; min-width:4px; border-radius:2px; }
+  .tl-win.Ready { background:#6f9c7a; } .tl-win.Hold { background:#cfae74; } .tl-win.Past { background:#c49a9a; }
+  .tl-now { position:absolute; top:0; width:2px; height:12px; margin-left:-1px; border-radius:1px; background:var(--wine); }
+  .tl-cap { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .tl-cap b { font-weight:600; color:var(--ink); }
   .qty { display:flex; gap:6px; align-items:center; }
   .qty button { width:28px; height:28px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
   .details td { background:#fcf9f6; font-size:14px; }
@@ -244,15 +251,34 @@ async function refresh() {
   if (!$('dash').classList.contains('hidden')) renderDash();
 }
 
+const plural = n => `${n} yr${n === 1 ? '' : 's'}`;
+const windowCaption = w => ({
+  Ready: `drink by ${w.info.drink_to}`,
+  Hold: `opens in ${plural(w.info.drink_from - YEAR)}`,
+  Past: `past peak ${plural(YEAR - w.info.drink_to)}`,
+})[status(w)];
+
+function timeline(w, lo, hi) {
+  const pct = y => ((y - lo) / (hi - lo) * 100).toFixed(2);
+  const { drink_from: from, drink_to: to } = w.info, s = status(w);
+  return `<div class="tl" role="img" aria-label="${esc(`Drink ${from}–${to}: ${statusLabel[s]}`)}" title="${esc(`Drink ${from}–${to} · ${statusLabel[s]}`)}">
+      <span class="tl-win ${s}" style="left:${pct(from)}%;width:${pct(to) - pct(from)}%"></span>
+      <span class="tl-now" style="left:${pct(YEAR)}%"></span></div>
+    <div class="tl-cap"><b>${esc(from)}–${esc(to)}</b> · ${windowCaption(w)}</div>`;
+}
+
 function rowsHtml(list) {
+  // one scale for the whole table, padded a year either side of today
+  const lo = Math.min(YEAR - 1, ...list.map(w => w.info.drink_from));
+  const hi = Math.max(YEAR + 1, ...list.map(w => w.info.drink_to));
   return list.map(w => {
-    const i = w.info, s = status(w);
+    const i = w.info;
     return `<tr class="wine" data-key="${esc(w.key)}">
       <td><span class="wname">${esc(w.name)}</span><div class="sub">${esc(i.producer)}</div></td>
       <td>${esc(w.vintage)}</td>
       <td>${esc(i.country)}<div class="sub">${esc(i.region)}</div></td>
       <td>${esc(i.style)}<div class="sub">${esc(i.grapes)}</div></td>
-      <td>${esc(i.drink_from)}–${esc(i.drink_to)}<div><span class="badge ${s}">${statusLabel[s]}</span></div></td>
+      <td class="win">${timeline(w, lo, hi)}</td>
       <td><select class="loc" aria-label="Stored in">${['Cellar', 'Fridge'].map(l => `<option ${loc(w) === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
       <td><div class="qty"><button data-d="-1" aria-label="Remove a bottle" ${w.qty ? '' : 'disabled'}>−</button><b>${w.qty}</b><button data-d="1" aria-label="Add a bottle">+</button></div></td>
     </tr>
