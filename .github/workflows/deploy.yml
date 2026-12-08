@@ -49,5 +49,8 @@ jobs:
             [ -f data/data.json ] || cp app/demo_data.json data/data.json  # first deploy: start with the demo cellar
             venv/bin/pip install -q -r app/requirements.txt
             sudo systemctl restart wine-dashboard
-            sleep 2
-            curl -fsS -o /dev/null http://127.0.0.1:8000/guest && echo "Deployed and healthy"'
+            for i in $(seq 30); do  # startup time varies; give it up to 30s
+              curl -fsS -o /dev/null http://127.0.0.1:8000/guest 2>/dev/null && { echo "Deployed and healthy after ${i}s"; exit 0; }
+              sleep 1
+            done
+            echo "::error::app did not come up within 30s"; exit 1'
