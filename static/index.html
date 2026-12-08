@@ -186,6 +186,8 @@
     <div class="kpis" id="kpis"></div>
     <div class="charts">
       <div class="card"><h3>Bottles by country</h3><div><canvas id="c-country"></canvas></div></div>
+      <div class="card"><h3>Estimated value by country</h3><div><canvas id="c-value"></canvas></div></div>
+      <div class="card"><h3>Most valuable holdings</h3><div><canvas id="c-topvalue"></canvas></div></div>
       <div class="card"><h3>Bottles by style</h3><div><canvas id="c-style"></canvas></div></div>
       <div class="card"><h3>Cellar vs fridge</h3><div><canvas id="c-loc"></canvas></div></div>
       <div class="card"><h3>Drinking status</h3><div><canvas id="c-status"></canvas></div></div>
@@ -377,11 +379,22 @@ function tab(t) {
 }
 
 // Sum bottles per group, sorted by count descending
-function tally(fn) {
+function tally(fn, weight = w => w.qty) {
   const m = {};
-  for (const w of inStock()) m[fn(w)] = (m[fn(w)] || 0) + w.qty;
+  for (const w of inStock()) m[fn(w)] = (m[fn(w)] || 0) + weight(w);
   return Object.entries(m).sort((a, b) => b[1] - a[1]);
 }
+
+// Bottle price from the lookup's text ("£45", "£40–60 est.", "£1,200"); a range counts as its midpoint.
+// shortcut: assumes every price is in pounds (the lookup is asked for GBP); add per-wine currency if that changes.
+function bottlePrice(w) {
+  const nums = String(w.info.price_estimate ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/g);
+  if (!nums) return null;
+  const v = nums.slice(0, 2).map(Number);
+  return v.reduce((a, b) => a + b) / v.length;
+}
+const money = n => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 }).format(n);
+const wineValue = w => w.qty * (bottlePrice(w) ?? 0);
 
 const PALETTE = ['#5a1a2b', '#c0587e', '#e8a87c', '#4b6c8a', '#6aa58e', '#d4b85a', '#8c6bb1', '#5b5b5b', '#b33939', '#2e7d7d'];
 const STYLE_COLORS = { Red: '#5a1a2b', White: '#e6d27a', 'Rosé': '#f2a0b5', Sparkling: '#b9c7d6', Dessert: '#d49a3a', Fortified: '#3d1f14', Orange: '#e08a3c' };
@@ -390,24 +403,33 @@ function chart(id, type, entries, opts = {}) {
   charts[id]?.destroy();
   charts[id] = new Chart($(id), {
     type,
-    data: { labels: entries.map(e => e[0]), datasets: [{ label: 'Bottles', data: entries.map(e => e[1]), backgroundColor: opts.colors || PALETTE, borderWidth: type === 'doughnut' ? 2 : 0, borderRadius: type === 'bar' ? 4 : 0 }] },
+    data: { labels: entries.map(e => e[0]), datasets: [{ label: opts.money ? 'Value' : 'Bottles', data: entries.map(e => e[1]), backgroundColor: opts.colors || PALETTE, borderWidth: type === 'doughnut' ? 2 : 0, borderRadius: type === 'bar' ? 4 : 0 }] },
     options: { maintainAspectRatio: false, indexAxis: opts.horizontal ? 'y' : 'x',
-      plugins: { legend: { display: type === 'doughnut', position: 'right' } },
-      scales: type === 'bar' ? { x: { ticks: { precision: 0 } }, y: { ticks: { precision: 0 } } } : {} },
+      plugins: { legend: { display: type === 'doughnut', position: 'right' },
+                 tooltip: opts.money ? { callbacks: { label: c => money(c.raw) } } : {} },
+      scales: type === 'bar' ? { x: { ticks: { precision: 0, ...(opts.money && opts.horizontal && { callback: money }) } },
+                                 y: { ticks: { precision: 0, ...(opts.money && !opts.horizontal && { callback: money }) } } } : {} },
   });
 }
 
 function renderDash() {
   const list = inStock();
+  const priced = list.filter(w => bottlePrice(w) !== null), unpriced = list.length - priced.length;
   $('kpis').innerHTML = [
     ['Bottles', sumQty(list)], ['Different wines', list.length],
     ['Countries', new Set(list.map(w => w.info.country)).size],
     ['Ready to drink now', sumQty(list.filter(w => status(w) === 'Ready'))],
     ['In the fridge', sumQty(list.filter(w => loc(w) === 'Fridge'))],
     ['Out of stock', outOfStock().length],
+    ['Estimated value' + (unpriced ? ` (${unpriced} wine${unpriced > 1 ? 's' : ''} unpriced)` : ''), money(list.reduce((s, w) => s + wineValue(w), 0))],
+    ['Average per bottle', priced.length ? money(priced.reduce((s, w) => s + wineValue(w), 0) / sumQty(priced)) : '–'],
   ].map(([l, v]) => `<div class="kpi"><b>${v}</b>${l}</div>`).join('');
 
   chart('c-country', 'bar', tally(w => w.info.country), { horizontal: true, colors: '#5a1a2b' });
+  chart('c-value', 'bar', tally(w => w.info.country, wineValue).filter(e => e[1] > 0), { horizontal: true, colors: '#a8844e', money: true });
+  const short = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
+  chart('c-topvalue', 'bar', list.map(w => [`${short(w.name)} ${w.vintage}`, wineValue(w)]).filter(e => e[1] > 0)
+    .sort((a, b) => b[1] - a[1]).slice(0, 8), { horizontal: true, colors: '#5a1a2b', money: true });
   const styles = tally(w => w.info.style);
   chart('c-style', 'doughnut', styles, { colors: styles.map(s => STYLE_COLORS[s[0]] || '#999') });
   const locs = tally(loc);

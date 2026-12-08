@@ -44,7 +44,8 @@ class WineInfo(BaseModel):
 
 PROMPT = """Look up this wine and fill in every field: {name}, vintage {vintage}.
 Use web search for the drinking window, critic scores and price where you can.
-drink_from / drink_to are calendar years. Keep text fields short (one or two sentences).
+drink_from / drink_to are calendar years. price_estimate is the typical UK retail price of one
+bottle in GBP, written like "£45". Keep text fields short (one or two sentences).
 If something is unknown, give your best estimate and say "est." in that field."""
 
 
