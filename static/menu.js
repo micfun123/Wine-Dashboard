@@ -11,7 +11,7 @@ const STYLE_ORDER = ['Sparkling', 'White', 'Orange', 'Rosé', 'Red', 'Dessert', 
 const STYLE_TITLE = { Sparkling: 'Champagne & Sparkling', White: 'White', Orange: 'Orange', 'Rosé': 'Rosé', Red: 'Red', Dessert: 'Sweet Wines', Fortified: 'Port & Fortified' };
 const cleanPrice = p => String(p ?? '').replace(/\(?\s*est\.?\s*\)?/gi, '').trim();
 
-// list: wines ({name, vintage, info}); on: {producer, region, grapes, notes, food, decant, score, price}
+// list: wines ({name, vintage, info}); on: {producer, region, grapes, notes, food, decant, score, peak, price}
 function menuHtml(list, on, title, subtitle) {
   const sections = Object.entries(groupBy(list, w => w.info.style))
     .sort((a, b) => STYLE_ORDER.indexOf(a[0]) - STYLE_ORDER.indexOf(b[0]))
@@ -22,7 +22,7 @@ function menuHtml(list, on, title, subtitle) {
           const i = w.info;
           const meta = [on.producer && i.producer, on.region && i.region, on.grapes && i.grapes].filter(Boolean).join(' · ');
           const notes = [on.notes && i.tasting_notes, on.food && `Pairs with ${i.food_pairing.replace(/^./, c => c.toLowerCase())}`,
-                         on.decant && i.decant, on.score && i.critic_score].filter(Boolean);
+                         on.decant && i.decant, on.score && i.critic_score, on.peak && i.peak && `At its best: ${i.peak}`].filter(Boolean);
           return `<div class="entry"><div class="main">
               <div><span class="name">${esc(w.name)}</span><span class="vint">${esc(w.vintage)}</span></div>
               ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}
