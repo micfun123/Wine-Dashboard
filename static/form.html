@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wine Intake Form</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- third-party files must not block the page from showing -->
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+  /* Everything is laid out in mm on an A4 page. The black corner squares are 10mm wide and centred at
+     (13,13), (197,13), (197,284) and (13,284); scan.js relies on these positions to straighten photos. */
+  @page { size:A4; margin:0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { background:#e9e4de; font-family:system-ui, sans-serif; color:#111; }
+  .bar { display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap; padding:14px 16px; font-size:15px; }
+  .bar button { font:inherit; padding:9px 18px; border:0; border-radius:8px; background:#5a1a2b; color:#fff; cursor:pointer; }
+  .bar a { color:#5a1a2b; }
+  .bar span { color:#555; }
+  .wrap { overflow-x:auto; padding:0 16px 24px; }
+  .page { position:relative; width:210mm; height:297mm; margin:0 auto; background:#fff; box-shadow:0 6px 24px #0002; overflow:hidden; }
+  .mk { position:absolute; width:10mm; height:10mm; background:#000; }
+  .tl { left:8mm; top:8mm; } .tr { left:192mm; top:8mm; } .br { left:192mm; top:279mm; } .bl { left:8mm; top:279mm; }
+  .head { position:absolute; left:22mm; right:22mm; top:12mm; text-align:center; }
+  .head h1 { margin:0; font:600 21pt 'Cormorant Garamond', Georgia, serif; letter-spacing:.18em; text-transform:uppercase; }
+  .head p { margin:1.5mm 0 0; font-size:8.5pt; color:#444; }
+  .date { position:absolute; left:20mm; top:36mm; font-size:9pt; }
+  .date i { display:inline-block; width:45mm; border-bottom:.3mm solid #888; margin-left:2mm; }
+  table { position:absolute; left:20mm; top:44mm; width:170mm; border-collapse:collapse; table-layout:fixed; }
+  th { font-size:7.5pt; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:#333; text-align:left; padding:0 0 1.5mm; }
+  td { height:13.5mm; border-top:.3mm solid #999; vertical-align:middle; padding:0; }
+  tr:last-child td { border-bottom:.3mm solid #999; }
+  td.n { font-size:8pt; color:#666; }
+  td.name { padding-right:3mm; }
+  .boxes { display:flex; gap:0; }
+  .boxes i { width:6mm; height:8mm; border:.3mm solid #777; margin-left:-.3mm; }
+  .tick { display:block; width:5.5mm; height:5.5mm; border:.3mm solid #555; margin:0 auto; }
+  th.c { text-align:center; }
+  .foot { position:absolute; left:22mm; right:22mm; top:271mm; text-align:center; font-size:8pt; color:#444; }
+  @media print {
+    body { background:#fff; }
+    .bar { display:none; }
+    .wrap { padding:0; overflow:visible; }
+    .page { margin:0; box-shadow:none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="print()">Print form</button>
+  <span>Print at 100% scale on A4. Then use “Scan filled form” on the Cellar page.</span>
+  <a href="/">Back to cellar</a>
+</div>
+<div class="wrap">
+<div class="page">
+  <div class="mk tl"></div><div class="mk tr"></div><div class="mk br"></div><div class="mk bl"></div>
+  <div class="head">
+    <h1>Wine Intake Form</h1>
+    <p>Write clearly, one wine per row. Write NV for non-vintage. Tick where the bottles are stored.</p>
+  </div>
+  <div class="date">Date<i></i></div>
+  <table>
+    <colgroup><col style="width:8mm"><col style="width:88mm"><col style="width:29mm"><col style="width:19mm"><col style="width:13mm"><col style="width:13mm"></colgroup>
+    <thead><tr><th>#</th><th>Wine name (and producer)</th><th>Vintage</th><th>Bottles</th><th class="c">Cellar</th><th class="c">Fridge</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="foot">Keep all four black corner squares in the photo when you scan this page.</div>
+</div>
+</div>
+<script>
+document.getElementById('rows').innerHTML = Array.from({ length: 16 }, (_, i) => `<tr>
+  <td class="n">${i + 1}</td><td class="name"></td>
+  <td><div class="boxes"><i></i><i></i><i></i><i></i></div></td>
+  <td><div class="boxes"><i></i><i></i></div></td>
+  <td><span class="tick"></span></td><td><span class="tick"></span></td></tr>`).join('');
+</script>
+</body>
+</html>

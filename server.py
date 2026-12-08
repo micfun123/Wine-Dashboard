@@ -2,6 +2,8 @@
 
 Run:  ANTHROPIC_API_KEY=... python server.py   then open http://127.0.0.1:8000
 """
+import base64
+import binascii
 import hashlib
 import hmac
 import ipaddress
@@ -47,6 +49,60 @@ Use web search for the drinking window, critic scores and price where you can.
 drink_from / drink_to are calendar years. price_estimate is the typical UK retail price of one
 bottle in GBP, written like "£45". Keep text fields short (one or two sentences).
 If something is unknown, give your best estimate and say "est." in that field."""
+
+
+class ScannedWine(BaseModel):
+    name: str
+    vintage: str
+    qty: int
+    location: Literal["Cellar", "Fridge"]
+    unsure: bool
+
+
+class ScannedForm(BaseModel):
+    wines: list[ScannedWine]
+
+
+SCAN_PROMPT = """This is a photo of a printed wine intake form, filled in by hand. Each numbered row has:
+wine name (and producer), vintage (one digit per box, or "NV"), number of bottles, and two tick boxes,
+Cellar and Fridge. The image may be rotated or upside down.
+
+Return one wine for every row that has writing in it, in row order:
+- name: the wine as written, including the producer if given. Fix obvious misspellings of well-known wines.
+- vintage: the four-digit year, or "NV" if it says NV or is blank.
+- qty: the number of bottles, or 1 if blank.
+- location: "Fridge" only if the Fridge box is ticked, otherwise "Cellar".
+- unsure: true if anything in the row was hard to read, or if you corrected the spelling.
+Skip empty rows and rows that are crossed out. Ignore the printed headings and the date."""
+
+
+def read_form(jpeg_b64: str) -> list[dict]:
+    """Read a photographed intake form (straightened in the browser by scan.js) into wines to add."""
+    resp = anthropic.Anthropic().beta.messages.parse(
+        model="claude-haiku-5-5",
+        max_tokens=8000,
+        output_format=ScannedForm,
+        messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg_b64}},
+            {"type": "text", "text": SCAN_PROMPT},
+        ]}],
+    )
+    if resp.parsed_output is None:
+        raise RuntimeError(f"Could not read the form (stop_reason={resp.stop_reason})")
+    return [w.model_dump() for w in resp.parsed_output.wines]
+
+
+def check_jpeg(data: str) -> str:
+    """Validate an uploaded image: base64 of a JPEG under Claude's 5MB image limit."""
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("image must be base64") from None
+    if not raw.startswith(b"\xff\xd8"):
+        raise ValueError("image must be a JPEG")
+    if len(raw) > 5_000_000:
+        raise ValueError("image is too large (max 5MB)")
+    return data
 
 
 def lookup(name: str, vintage: str) -> dict:
@@ -221,8 +277,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.login()
         if not self.is_admin():
             return self.send_json(401 if ADMIN_PASSWORD else 403, {"error": "please log in"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 8_000_000:  # a scanned form is well under this once base64-encoded
+            return self.send_json(413, {"error": "upload too large"})
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            body = json.loads(self.rfile.read(length))
+            if self.path == "/api/scan":
+                return self.send_json(200, {"wines": read_form(check_jpeg(str(body.get("image", ""))))})
             qty = int(body.get("qty", 1))
             location = body.get("location", "Cellar")
             if not 0 <= qty <= 10000:

@@ -130,6 +130,28 @@ class LoginTest(unittest.TestCase):
         server.ADMIN_PASSWORD = "changed"  # changing the password logs everyone out
         self.assertEqual(self.req("GET", "/api/wines", headers=jar).status, 401)
 
+    def test_scan_upload(self):
+        import base64
+        seen = []
+        server.read_form = lambda b64: seen.append(b64) or [{"name": "Bollinger RD", "vintage": "2008", "qty": 1,
+                                                             "location": "Fridge", "unsure": False}]
+        jpeg = base64.b64encode(b"\xff\xd8\xff\xe0 fake jpeg").decode()
+        r = self.req("POST", "/api/scan", {"image": jpeg})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(seen, [jpeg])
+        png = base64.b64encode(b"\x89PNG\r\n").decode()
+        for bad in ({"image": png}, {"image": "not base64!"}, {}):
+            self.assertEqual(self.req("POST", "/api/scan", bad).status, 400, bad)
+        import http.client  # announce a huge upload; the server should refuse before reading it
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        c.putrequest("POST", "/api/scan")
+        c.putheader("Content-Length", "9000000")
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 413)
+        server.ADMIN_PASSWORD = "pw"
+        self.assertEqual(self.req("POST", "/api/scan", {"image": jpeg}).status, 401)
+        self.assertEqual(len(seen), 1)  # nothing reached Claude except the one valid upload
+
     def test_proxy_is_not_local_without_password(self):
         self.assertEqual(self.req("GET", "/api/wines").status, 200)  # this computer
         self.assertEqual(self.req("GET", "/api/wines", headers={"X-Forwarded-For": "1.2.3.4"}).status, 401)
