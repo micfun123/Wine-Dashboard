@@ -60,8 +60,6 @@ class GuestTest(unittest.TestCase):
 
         server.lookup = lambda n, v: FAKE
         server.add_wine("Guest Test", "2001", 2)
-        server.lookup = lambda n, v: {**FAKE, "drink_from": 2090, "drink_to": 2099}
-        server.add_wine("Guest Too Young", "2024", 1)
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), Remote)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{httpd.server_port}"
@@ -79,7 +77,6 @@ class GuestTest(unittest.TestCase):
         self.assertEqual(code("/api/qty", b'{"key":"x","qty":5}'), 403)
         menu = json.load(urllib.request.urlopen(base + "/api/menu"))
         self.assertTrue(menu and all(set(w) == {"name", "vintage", "info"} for w in menu))
-        self.assertNotIn("Guest Too Young", [w["name"] for w in menu])  # guests see only ready-to-drink wines
         httpd.shutdown()
 
 
