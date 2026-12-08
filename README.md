@@ -19,15 +19,15 @@ export ANTHROPIC_API_KEY=sk-ant-...
   - **Stock list**: an inventory table you can sort or group, with a blank "Count" column for stocktakes. Choose "Out of stock" to print a reorder list.
 - **Guest menu** (`/guest`): a read-only wine list to share. To let guests on your Wi-Fi open it, start with `HOST=0.0.0.0 .venv/bin/python server.py`; the server prints the link. Other devices can only see the guest menu. Everything else (the admin page, adding wines, changing stock) works only from this computer.
 
-Don't put a tunnel or reverse proxy (ngrok, Cloudflare Tunnel, nginx) in front of the server: requests would then look like they come from this computer and get full access.
+Without `ADMIN_PASSWORD`, the admin side works only from this computer, and requests through a proxy or tunnel are refused. Set `ADMIN_PASSWORD=...` to enable the login page instead.
 
 ## Deploy
 
 Every push to `main` runs the tests and, if they pass, deploys to https://wine.michaelrbparker.com through GitHub Actions (`.github/workflows/deploy.yml`).
 
 - **Server layout:** a `wine` user owns `/srv/wine-dashboard` (`app/`, `data/data.json`, `venv/`, `env`), and the app runs as the `wine-dashboard` systemd service on 127.0.0.1:8000. nginx sits in front and Cloudflare provides HTTPS.
-- **Access:** the admin pages need the nginx login (user `admin`). `/guest` is public and read-only.
-- **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, and `ANTHROPIC_API_KEY`. Set the API key with `gh secret set ANTHROPIC_API_KEY`, then re-run the workflow.
+- **Access:** the admin pages need you to sign in at `/login`. The session cookie lasts 30 days, and changing the password logs everyone out. `/guest` is public and read-only.
+- **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `ANTHROPIC_API_KEY` and `ADMIN_PASSWORD`. Change one with `gh secret set <NAME>`, then re-run the workflow (`gh workflow run deploy.yml`). A deploy without `ADMIN_PASSWORD` is refused.
 - **Server data:** deploys never touch `data/data.json`. The first deploy seeds it from `demo_data.json`.
 
 `data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py`.

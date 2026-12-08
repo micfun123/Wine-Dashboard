@@ -2,11 +2,15 @@
 
 Run:  ANTHROPIC_API_KEY=... python server.py   then open http://127.0.0.1:8000
 """
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
 import socket
 import threading
+import time
+from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Literal
@@ -75,6 +79,28 @@ def key_of(name: str, vintage: str) -> str:
 
 LOCATIONS = ("Cellar", "Fridge")
 GUEST_PATHS = {"/guest", "/guest.html", "/menu.js", "/menu.css", "/api/menu"}
+LOGIN_PATHS = {"/login", "/login.html"}
+# With a password set, everything except the guest menu needs a login cookie.
+# Without one, only this computer (not via a proxy) gets the admin side.
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+SESSION_DAYS = 30
+
+
+def session_token(expires: int) -> str:
+    # keyed on the password, so changing it logs everyone out
+    key = hashlib.sha256(b"wine-session:" + ADMIN_PASSWORD.encode()).digest()
+    return f"{expires}.{hmac.new(key, str(expires).encode(), 'sha256').hexdigest()}"
+
+
+def valid_session(cookie_header: str) -> bool:
+    try:
+        token = SimpleCookie(cookie_header or "").get("session")
+    except CookieError:
+        return False
+    if not token:
+        return False
+    expires = token.value.partition(".")[0]
+    return expires.isdigit() and int(expires) > time.time() and hmac.compare_digest(token.value, session_token(int(expires)))
 
 
 def add_wine(name: str, vintage: str, qty: int, location: str = "Cellar") -> dict:
@@ -124,13 +150,38 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def redirect(self, to, cookie=None):
+        self.send_response(303)
+        self.send_header("Location", to)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def is_local(self):
-        return ipaddress.ip_address(self.client_address[0]).is_loopback
+        # a reverse proxy or tunnel connects from loopback too, so proxied requests never count as local
+        proxied = self.headers.get("X-Forwarded-For") or self.headers.get("X-Real-IP")
+        return ipaddress.ip_address(self.client_address[0]).is_loopback and not proxied
+
+    def is_admin(self):
+        return valid_session(self.headers.get("Cookie")) if ADMIN_PASSWORD else self.is_local()
+
+    def cookie(self, value, max_age):
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return f"session={value}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Lax{secure}"
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        # Other devices on the network only get the read-only guest menu
-        if not self.is_local() and path not in GUEST_PATHS:
+        if path in LOGIN_PATHS:
+            if not ADMIN_PASSWORD or self.is_admin():
+                return self.redirect("/")
+            self.path = "/login.html"
+            return super().do_GET()
+        if path not in GUEST_PATHS and not self.is_admin():
+            if path.startswith("/api/"):
+                return self.send_json(401, {"error": "please log in"})
+            if ADMIN_PASSWORD:
+                return self.redirect("/login")
             return self.send_json(403, {"error": "guests can only view /guest"})
         if path == "/api/wines":
             with LOCK:
@@ -144,8 +195,12 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if not self.is_local():
-            return self.send_json(403, {"error": "read-only for guests"})
+        if self.path == "/api/logout":
+            return self.redirect("/login", self.cookie("", 0))
+        if self.path == "/api/login":
+            return self.login()
+        if not self.is_admin():
+            return self.send_json(401 if ADMIN_PASSWORD else 403, {"error": "please log in"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             qty = int(body.get("qty", 1))
@@ -168,6 +223,25 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": str(e)})
         except Exception as e:  # API/network errors: report to the page instead of dropping the connection
             self.send_json(502, {"error": str(e)})
+
+    def login(self):
+        if not ADMIN_PASSWORD:
+            return self.send_json(400, {"error": "login is not enabled (set ADMIN_PASSWORD)"})
+        try:
+            given = str(json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))["password"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(400, {"error": "password required"})
+        if not hmac.compare_digest(given.encode(), ADMIN_PASSWORD.encode()):
+            time.sleep(1)  # slows down password guessing
+            return self.send_json(401, {"error": "That password isn't right."})
+        expires = int(time.time()) + SESSION_DAYS * 86400
+        body = b'{"ok": true}'
+        self.send_response(200)
+        self.send_header("Set-Cookie", self.cookie(session_token(expires), SESSION_DAYS * 86400))
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 if __name__ == "__main__":

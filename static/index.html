@@ -101,6 +101,7 @@
     <button id="t-dash" onclick="tab('dash')">Dashboard</button>
     <button onclick="openPrint()">Print / PDF</button>
     <button onclick="window.open('/guest')">Guest menu ↗</button>
+    <form method="post" action="/api/logout" style="display:contents"><button>Log out</button></form>
   </nav>
 </header>
 
@@ -231,6 +232,7 @@ const DEFAULTS = {
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) { location.href = '/login'; throw new Error('Session expired, please log in'); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;

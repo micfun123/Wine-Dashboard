@@ -35,13 +35,14 @@ jobs:
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          # Without a password the site would rely on the nginx login alone, so refuse to deploy
+          [ -n "$ADMIN_PASSWORD" ] || { echo "::error::ADMIN_PASSWORD secret is not set"; exit 1; }
           rsync -az --delete --exclude .git --exclude .github --exclude .env --exclude data.json \
             ./ "wine@$HOST:/srv/wine-dashboard/app/"
-          # Only overwrite the server's API key when the secret is set
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
-            printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" | ssh "wine@$HOST" 'cat > /srv/wine-dashboard/env'
-          fi
+          printf 'ANTHROPIC_API_KEY=%s\nADMIN_PASSWORD=%s\n' "$ANTHROPIC_API_KEY" "$ADMIN_PASSWORD" \
+            | ssh "wine@$HOST" 'umask 077; cat > /srv/wine-dashboard/env'
           ssh "wine@$HOST" '
             set -e
             cd /srv/wine-dashboard

@@ -59,11 +59,65 @@ class GuestTest(unittest.TestCase):
         self.assertEqual(code("/guest"), 200)
         self.assertEqual(code("/menu.js"), 200)
         for path in ("/", "/index.html", "/api/wines", "/guest/../index.html"):
-            self.assertEqual(code(path), 403, path)
+            self.assertIn(code(path), (401, 403), path)
         self.assertEqual(code("/api/qty", b'{"key":"x","qty":5}'), 403)
         menu = json.load(urllib.request.urlopen(base + "/api/menu"))
         self.assertTrue(menu and all(set(w) == {"name", "vintage", "info"} for w in menu))
         httpd.shutdown()
+
+
+class LoginTest(unittest.TestCase):
+    def setUp(self):
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        class Quiet(server.Handler):
+            def log_message(self, *a): pass
+
+        server.lookup = lambda n, v: FAKE
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        server.ADMIN_PASSWORD = ""
+
+    def req(self, method, path, body=None, headers=None):
+        import http.client, json
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        c.request(method, path, json.dumps(body) if body is not None else None, headers or {})
+        r = c.getresponse()
+        r.read()
+        return r
+
+    def test_cookie_login(self):
+        server.ADMIN_PASSWORD = "correct horse"
+        self.assertEqual(self.req("GET", "/").getheader("Location"), "/login")
+        self.assertEqual(self.req("GET", "/api/wines").status, 401)
+        self.assertEqual(self.req("POST", "/api/qty", {"key": "x", "qty": 1}).status, 401)
+        self.assertEqual(self.req("GET", "/guest").status, 200)
+        self.assertEqual(self.req("GET", "/login").status, 200)
+        self.assertEqual(self.req("POST", "/api/login", {"password": "wrong"}).status, 401)
+
+        r = self.req("POST", "/api/login", {"password": "correct horse"}, {"X-Forwarded-Proto": "https"})
+        self.assertEqual(r.status, 200)
+        cookie = r.getheader("Set-Cookie")
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Secure", cookie)
+        jar = {"Cookie": cookie.split(";")[0]}
+        self.assertEqual(self.req("GET", "/", headers=jar).status, 200)
+        self.assertEqual(self.req("GET", "/api/wines", headers=jar).status, 200)
+        self.assertEqual(self.req("GET", "/login", headers=jar).getheader("Location"), "/")
+
+        forged = {"Cookie": "session=99999999999." + "0" * 64}
+        self.assertEqual(self.req("GET", "/api/wines", headers=forged).status, 401)
+        server.ADMIN_PASSWORD = "changed"  # changing the password logs everyone out
+        self.assertEqual(self.req("GET", "/api/wines", headers=jar).status, 401)
+
+    def test_proxy_is_not_local_without_password(self):
+        self.assertEqual(self.req("GET", "/api/wines").status, 200)  # this computer
+        self.assertEqual(self.req("GET", "/api/wines", headers={"X-Forwarded-For": "1.2.3.4"}).status, 401)
+        self.assertEqual(self.req("POST", "/api/qty", {"key": "x", "qty": 1}, {"X-Real-IP": "1.2.3.4"}).status, 403)
 
 
 if __name__ == "__main__":
