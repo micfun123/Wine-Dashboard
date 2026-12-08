@@ -11,7 +11,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 .venv/bin/python server.py      # open http://127.0.0.1:8000
 ```
 
-- **Cellar**: a "Drink soon" list at the top shows wines past their window or ending this year or next. Add wines, change bottle counts with − / +, set each wine as stored in the Cellar or the Fridge (and filter by it). Click a row for full details.
+- **Cellar**: a "Drink soon" list at the top shows wines past their window or ending in the next 3 months. Add wines, change bottle counts with − / +, set each wine as stored in the Cellar or the Fridge (and filter by it). Click a row for full details.
 - **Paper form**: "Print paper form" gives an A4 sheet to fill in by hand. Photograph or scan it and use "Scan filled form": the page finds the four black corner squares, straightens the photo, and Claude reads the handwriting. You review and correct the wines before anything is added.
 - **Out of stock**: wines you've finished. Their details stay saved, so + restocks them with no lookup.
 - **Dashboard**: charts by country, style, location, drinking status, vintage, region and drink-by year.

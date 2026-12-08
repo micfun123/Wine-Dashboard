@@ -377,8 +377,9 @@ function renderTables() {
   const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name);
   const list = inStock().filter(w => !f || loc(w) === f).sort(byName), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
-  // past their window, or it ends this year or next: the bottles most at risk of being forgotten
-  const soon = inStock().filter(w => w.info.drink_to <= YEAR + 1).sort((a, b) => a.info.drink_to - b.info.drink_to || byName(a, b));
+  // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
+  const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
+  const soon = inStock().filter(w => w.info.drink_to < in3Months.getFullYear()).sort((a, b) => a.info.drink_to - b.info.drink_to || byName(a, b));
   $('soon-list').innerHTML = soon.map(w => `<li><b>${esc(w.name)}</b> ${esc(w.vintage)} <span class="sub">· ${loc(w)} · ${windowCaption(w)}</span></li>`).join('');
   $('soon').classList.toggle('hidden', !soon.length);
   $('rows-out').innerHTML = rowsHtml(out);
