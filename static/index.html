@@ -51,6 +51,8 @@
   #manual input, #manual select, #manual textarea { width:100%; min-width:0; }
   textarea { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; resize:vertical; }
   #status.err { color:var(--bad); }
+  #soon h3 { margin:0 0 6px; font:600 18px var(--serif); color:var(--wine); }
+  #soon ul { margin:0; padding-left:18px; } #soon li { margin:4px 0; }
   .toolbar { flex-direction:row; align-items:center; margin-bottom:8px; }
   .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; }
@@ -187,6 +189,10 @@
         <a class="btn ghost" href="/form.html" target="_blank">Print paper form</a>
         <label class="btn ghost">Scan filled form<input type="file" id="scan-file" accept="image/*" capture="environment" hidden></label>
       </div>
+    </div>
+    <div class="card hidden" id="soon">
+      <h3>Drink soon</h3>
+      <ul id="soon-list"></ul>
     </div>
     <div class="card table-wrap">
       <label class="toolbar">Show&nbsp;
@@ -371,6 +377,11 @@ function renderTables() {
   const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name);
   const list = inStock().filter(w => !f || loc(w) === f).sort(byName), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
+  // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
+  const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
+  const soon = inStock().filter(w => w.info.drink_to < in3Months.getFullYear()).sort((a, b) => a.info.drink_to - b.info.drink_to || byName(a, b));
+  $('soon-list').innerHTML = soon.map(w => `<li><b>${esc(w.name)}</b> ${esc(w.vintage)} <span class="sub">· ${loc(w)} · ${windowCaption(w)}</span></li>`).join('');
+  $('soon').classList.toggle('hidden', !soon.length);
   $('rows-out').innerHTML = rowsHtml(out);
   $('empty').classList.toggle('hidden', list.length > 0);
   $('empty-out').classList.toggle('hidden', out.length > 0);
