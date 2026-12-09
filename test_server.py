@@ -23,6 +23,10 @@ class CacheTest(unittest.TestCase):
         server.add_wine("Château Test", "2016", 1)  # new vintage: new lookup
         self.assertEqual(len(calls), 2)
 
+    def test_every_lookup_field_has_a_format_rule(self):
+        props = server.WineInfo.model_json_schema()["properties"]
+        self.assertEqual([k for k, v in props.items() if "description" not in v and "enum" not in v], [])
+
     def test_location(self):
         server.lookup = lambda n, v: FAKE
         w = server.add_wine("Loc Test", "2010", 1, "Fridge")
