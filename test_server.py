@@ -153,6 +153,10 @@ class LoginTest(unittest.TestCase):
             self.assertEqual(self.req("POST", path, {"image": jpeg}).status, 401, path)
             self.assertEqual(len(seen), 1, path)  # nothing reached Claude except the one valid upload
 
+    def test_scripts_are_revalidated(self):
+        for path in ("/scan.js", "/", "/guest", "/api/wines"):
+            self.assertEqual(self.req("GET", path).getheader("Cache-Control"), "no-cache", path)
+
     def test_proxy_is_not_local_without_password(self):
         self.assertEqual(self.req("GET", "/api/wines").status, 200)  # this computer
         self.assertEqual(self.req("GET", "/api/wines", headers={"X-Forwarded-For": "1.2.3.4"}).status, 401)
