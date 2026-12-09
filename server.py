@@ -76,19 +76,29 @@ Return one wine for every row that has writing in it, in row order:
 Skip empty rows and rows that are crossed out. Ignore the printed headings and the date."""
 
 
-def read_form(jpeg_b64: str) -> list[dict]:
-    """Read a photographed intake form (straightened in the browser by scan.js) into wines to add."""
+LABEL_PROMPT = """This is a photo of one or more wine bottles. Read each different wine's label and return one wine per label:
+- name: producer and wine as a merchant would list it, e.g. "Château Talbot" or "Cloudy Bay Sauvignon Blanc".
+  If the front only names a grape and region, add the producer or bottler from the small print.
+- vintage: the four-digit year on the label, or "NV" if there isn't one.
+- qty: how many bottles of that wine are in the photo.
+- location: "Cellar".
+- unsure: true if the label was hard to read or you had to guess any part of the name.
+Return no wines if there is no wine label in the photo."""
+
+
+def read_form(jpeg_b64: str, prompt: str = SCAN_PROMPT) -> list[dict]:
+    """Read a photo into wines to add: an intake form (straightened in the browser by scan.js) or, with LABEL_PROMPT, bottle labels."""
     resp = anthropic.Anthropic().beta.messages.parse(
         model="claude-haiku-5-5",
         max_tokens=8000,
         output_format=ScannedForm,
         messages=[{"role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg_b64}},
-            {"type": "text", "text": SCAN_PROMPT},
+            {"type": "text", "text": prompt},
         ]}],
     )
     if resp.parsed_output is None:
-        raise RuntimeError(f"Could not read the form (stop_reason={resp.stop_reason})")
+        raise RuntimeError(f"Could not read the photo (stop_reason={resp.stop_reason})")
     return [w.model_dump() for w in resp.parsed_output.wines]
 
 
@@ -216,6 +226,12 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT / "static"), **kw)
 
+    def end_headers(self):
+        # Browsers must check for a newer copy each time (cheap: unchanged files get a 304), otherwise
+        # Cloudflare's default 4h browser cache keeps old scripts running against a newly deployed page
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def send_json(self, code, obj):
         body = json.dumps(obj).encode()
         self.send_response(code)
@@ -284,6 +300,8 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if self.path == "/api/scan":
                 return self.send_json(200, {"wines": read_form(check_jpeg(str(body.get("image", ""))))})
+            if self.path == "/api/label":
+                return self.send_json(200, {"wines": read_form(check_jpeg(str(body.get("image", ""))), LABEL_PROMPT)})
             qty = int(body.get("qty", 1))
             location = body.get("location", "Cellar")
             if not 0 <= qty <= 10000:

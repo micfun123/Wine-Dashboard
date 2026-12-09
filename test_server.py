@@ -131,26 +131,31 @@ class LoginTest(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/wines", headers=jar).status, 401)
 
     def test_scan_upload(self):
-        import base64
-        seen = []
-        server.read_form = lambda b64: seen.append(b64) or [{"name": "Bollinger RD", "vintage": "2008", "qty": 1,
-                                                             "location": "Fridge", "unsure": False}]
-        jpeg = base64.b64encode(b"\xff\xd8\xff\xe0 fake jpeg").decode()
-        r = self.req("POST", "/api/scan", {"image": jpeg})
-        self.assertEqual(r.status, 200)
-        self.assertEqual(seen, [jpeg])
-        png = base64.b64encode(b"\x89PNG\r\n").decode()
-        for bad in ({"image": png}, {"image": "not base64!"}, {}):
-            self.assertEqual(self.req("POST", "/api/scan", bad).status, 400, bad)
-        import http.client  # announce a huge upload; the server should refuse before reading it
-        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
-        c.putrequest("POST", "/api/scan")
-        c.putheader("Content-Length", "9000000")
-        c.endheaders()
-        self.assertEqual(c.getresponse().status, 413)
-        server.ADMIN_PASSWORD = "pw"
-        self.assertEqual(self.req("POST", "/api/scan", {"image": jpeg}).status, 401)
-        self.assertEqual(len(seen), 1)  # nothing reached Claude except the one valid upload
+        import base64, http.client
+        for path, prompt in (("/api/scan", server.SCAN_PROMPT), ("/api/label", server.LABEL_PROMPT)):
+            server.ADMIN_PASSWORD = ""
+            seen = []
+            server.read_form = lambda b64, p=server.SCAN_PROMPT: seen.append((b64, p)) or [
+                {"name": "Bollinger RD", "vintage": "2008", "qty": 1, "location": "Fridge", "unsure": False}]
+            jpeg = base64.b64encode(b"\xff\xd8\xff\xe0 fake jpeg").decode()
+            r = self.req("POST", path, {"image": jpeg})
+            self.assertEqual(r.status, 200, path)
+            self.assertEqual(seen, [(jpeg, prompt)])  # each endpoint asks Claude its own question
+            png = base64.b64encode(b"\x89PNG\r\n").decode()
+            for bad in ({"image": png}, {"image": "not base64!"}, {}):
+                self.assertEqual(self.req("POST", path, bad).status, 400, (path, bad))
+            c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)  # announce a huge upload
+            c.putrequest("POST", path)
+            c.putheader("Content-Length", "9000000")
+            c.endheaders()
+            self.assertEqual(c.getresponse().status, 413, path)
+            server.ADMIN_PASSWORD = "pw"
+            self.assertEqual(self.req("POST", path, {"image": jpeg}).status, 401, path)
+            self.assertEqual(len(seen), 1, path)  # nothing reached Claude except the one valid upload
+
+    def test_scripts_are_revalidated(self):
+        for path in ("/scan.js", "/", "/guest", "/api/wines"):
+            self.assertEqual(self.req("GET", path).getheader("Cache-Control"), "no-cache", path)
 
     def test_proxy_is_not_local_without_password(self):
         self.assertEqual(self.req("GET", "/api/wines").status, 200)  # this computer
