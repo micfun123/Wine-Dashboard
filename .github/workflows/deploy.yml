@@ -37,21 +37,29 @@ jobs:
           HOST: ${{ secrets.DEPLOY_HOST }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          MUM_ADMIN_PASSWORD: ${{ secrets.MUM_ADMIN_PASSWORD }}
         run: |
           # Without a password the site would rely on the nginx login alone, so refuse to deploy
           [ -n "$ADMIN_PASSWORD" ] || { echo "::error::ADMIN_PASSWORD secret is not set"; exit 1; }
+          [ -n "$MUM_ADMIN_PASSWORD" ] || { echo "::error::MUM_ADMIN_PASSWORD secret is not set"; exit 1; }
           rsync -az --delete --exclude .git --exclude .github --exclude .env --exclude data.json \
             ./ "wine@$HOST:/srv/wine-dashboard/app/"
           printf 'ANTHROPIC_API_KEY=%s\nADMIN_PASSWORD=%s\n' "$ANTHROPIC_API_KEY" "$ADMIN_PASSWORD" \
             | ssh "wine@$HOST" 'umask 077; cat > /srv/wine-dashboard/env'
+          # parkers-wine: same code and API key, its own password (its service also reads env-mum)
+          printf 'ADMIN_PASSWORD=%s\n' "$MUM_ADMIN_PASSWORD" \
+            | ssh "wine@$HOST" 'umask 077; cat > /srv/wine-dashboard/env-mum'
           ssh "wine@$HOST" '
             set -e
             cd /srv/wine-dashboard
             [ -f data/data.json ] || cp app/demo_data.json data/data.json  # first deploy: start with the demo cellar
             venv/bin/pip install -q -r app/requirements.txt
             sudo systemctl restart wine-dashboard
-            for i in $(seq 30); do  # startup time varies; give it up to 30s
-              curl -fsS -o /dev/null http://127.0.0.1:8000/guest 2>/dev/null && { echo "Deployed and healthy after ${i}s"; exit 0; }
-              sleep 1
-            done
-            echo "::error::app did not come up within 30s"; exit 1'
+            sudo systemctl restart wine-dashboard-mum  # parkers-wine; starts with an empty cellar
+            for port in 8000 8001; do
+              for i in $(seq 30); do  # startup time varies; give it up to 30s
+                curl -fsS -o /dev/null http://127.0.0.1:$port/guest 2>/dev/null && { echo "Port $port healthy after ${i}s"; continue 2; }
+                sleep 1
+              done
+              echo "::error::app on port $port did not come up within 30s"; exit 1
+            done'
