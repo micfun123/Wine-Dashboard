@@ -226,6 +226,12 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT / "static"), **kw)
 
+    def end_headers(self):
+        # Browsers must check for a newer copy each time (cheap: unchanged files get a 304), otherwise
+        # Cloudflare's default 4h browser cache keeps old scripts running against a newly deployed page
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def send_json(self, code, obj):
         body = json.dumps(obj).encode()
         self.send_response(code)
