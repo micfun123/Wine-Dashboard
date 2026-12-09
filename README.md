@@ -15,7 +15,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 - **Paper form**: "Print paper form" gives an A4 sheet to fill in by hand. Photograph or scan it and use "Scan filled form": the page finds the four black corner squares, straightens the photo, and Claude reads the handwriting. You review and correct the wines before anything is added.
 - **Photo of a bottle**: take a picture of a bottle (or several) and Claude reads the label. You check the name and vintage, choose how many bottles and where they're stored, then add.
 - **Out of stock**: wines you've finished. Their details stay saved, so + restocks them with no lookup.
-- **Dashboard**: a world map of where your bottles come from, and charts by country, style, location, drinking status, vintage, region, grape and drink-by year.
+- **Dashboard**: a world map of where your bottles come from, the temperature to set your fridge to for the wines in it, and charts by country, style, location, drinking status, vintage, region, grape and drink-by year.
 - **Print / PDF**: two documents, each with tick boxes for what to include:
   - **Wine menu**: an elegant restaurant-style wine list, grouped by style then country, with your own title.
   - **Stock list**: an inventory table you can sort or group, with a blank "Count" column for stocktakes. Choose "Out of stock" to print a reorder list.
