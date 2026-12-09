@@ -96,6 +96,13 @@ class LoginTest(unittest.TestCase):
         self.httpd.shutdown()
         server.ADMIN_PASSWORD = ""
 
+    def req_body(self, method, path):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        c.request(method, path)
+        r = c.getresponse()
+        return r, r.read().decode()
+
     def req(self, method, path, body=None, headers=None):
         import http.client, json
         c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
@@ -152,6 +159,24 @@ class LoginTest(unittest.TestCase):
             server.ADMIN_PASSWORD = "pw"
             self.assertEqual(self.req("POST", path, {"image": jpeg}).status, 401, path)
             self.assertEqual(len(seen), 1, path)  # nothing reached Claude except the one valid upload
+
+    def test_script_links_change_when_the_script_does(self):
+        import re, os
+        page = lambda path: self.req_body("GET", path)[1]
+        r, html = self.req_body("GET", "/")
+        self.assertEqual(r.status, 200)
+        v = re.search(r'src="scan.js\?v=(\d+)"', html)[1]
+        self.assertIn('src="https://cdnjs.cloudflare.com/', html)  # CDN links are left alone
+        self.assertEqual(self.req("GET", f"/scan.js?v={v}").status, 200)
+        scan = server.ROOT / "static" / "scan.js"
+        st = scan.stat()
+        try:
+            os.utime(scan, (st.st_atime, st.st_mtime + 60))  # "deploy" a newer scan.js
+            self.assertNotIn(f"scan.js?v={v}", page("/"))
+        finally:
+            os.utime(scan, (st.st_atime, st.st_mtime))
+        self.assertRegex(page("/guest"), r'src="menu.js\?v=\d+"')
+        self.assertEqual(self.req("GET", f"/menu.js?v={v}").status, 200)
 
     def test_scripts_are_revalidated(self):
         for path in ("/scan.js", "/", "/guest", "/api/wines"):
