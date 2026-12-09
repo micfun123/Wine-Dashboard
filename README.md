@@ -28,7 +28,8 @@ Every push to `main` runs the tests and, if they pass, deploys to https://wine.m
 
 - **Server layout:** a `wine` user owns `/srv/wine-dashboard` (`app/`, `data/data.json`, `venv/`, `env`), and the app runs as the `wine-dashboard` systemd service on 127.0.0.1:8000. nginx sits in front and Cloudflare provides HTTPS.
 - **Access:** the admin pages need you to sign in at `/login`. The session cookie lasts 30 days, and changing the password logs everyone out. `/guest` is public and read-only.
-- **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `ANTHROPIC_API_KEY` and `ADMIN_PASSWORD`. Change one with `gh secret set <NAME>`, then re-run the workflow (`gh workflow run deploy.yml`). A deploy without `ADMIN_PASSWORD` is refused.
+- **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `ANTHROPIC_API_KEY`, `ADMIN_PASSWORD` and `MUM_ADMIN_PASSWORD`. Change one with `gh secret set <NAME>`, then re-run the workflow (`gh workflow run deploy.yml`). A deploy without `ADMIN_PASSWORD` is refused.
 - **Server data:** deploys never touch `data/data.json`. The first deploy seeds it from `demo_data.json`.
+- **Second cellar:** https://parkers-wine.michaelrbparker.com is a second copy of the same code for another person, with its own data (`data/mum.json`, starts empty) and password (`MUM_ADMIN_PASSWORD` secret). It runs as the `wine-dashboard-mum` service on 127.0.0.1:8001, which reads `/srv/wine-dashboard/env-mum` on top of `env`. Every deploy updates and health-checks both.
 
 `data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py` and `node test_scan.js`.
