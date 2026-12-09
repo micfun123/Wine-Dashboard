@@ -9,6 +9,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -19,7 +20,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("WINE_DATA", ROOT / "data.json"))
@@ -27,28 +28,29 @@ LOCK = threading.Lock()
 
 
 class WineInfo(BaseModel):
-    producer: str
-    country: str
-    region: str
-    grapes: str
+    # Each description is the field's format rule; Claude sees them in the output schema.
+    # (Length limits like max_length can't go in the schema: the SDK would enforce them afterwards and fail the lookup.)
+    producer: str = Field(description='Producer name only, e.g. "Château Lynch-Bages". No notes or alternatives.')
+    country: str = Field(description='Country name in English, e.g. "France".')
+    region: str = Field(description='Region, then sub-region if any, e.g. "Bordeaux – Pauillac" or "Marlborough". No notes.')
+    grapes: str = Field(description='Grape varieties, comma-separated, largest share first, e.g. "Merlot, Cabernet Franc". No percentages.')
     style: Literal["Red", "White", "Rosé", "Sparkling", "Dessert", "Fortified", "Orange"]
-    drink_from: int
-    drink_to: int
-    peak: str
-    alcohol: str
-    price_estimate: str
-    critic_score: str
-    serving_temp: str
-    decant: str
-    tasting_notes: str
-    food_pairing: str
+    drink_from: int = Field(description="First year it is good to drink, e.g. 2026.")
+    drink_to: int = Field(description="Last year it will still be good, e.g. 2032.")
+    peak: str = Field(description='Best year or range, e.g. "2028" or "2028–2032". Years only.')
+    alcohol: str = Field(description='One value, e.g. "13.5%".')
+    price_estimate: str = Field(description='Typical UK retail price of one bottle, e.g. "£45". One amount, no range.')
+    critic_score: str = Field(description='One published score out of 100, e.g. "93/100". Empty string "" if no score is published for this wine. Never write an explanation.')
+    serving_temp: str = Field(description='e.g. "16–18°C".')
+    decant: str = Field(description='"No", or a time, e.g. "1 hour".')
+    tasting_notes: str = Field(description="One sentence, at most 20 words.")
+    food_pairing: str = Field(description='Two to four foods, comma-separated, e.g. "Roast lamb, beef stew, hard cheese".')
 
 
 PROMPT = """Look up this wine and fill in every field: {name}, vintage {vintage}.
 Use web search for the drinking window, critic scores and price where you can.
-drink_from / drink_to are calendar years. price_estimate is the typical UK retail price of one
-bottle in GBP, written like "£45". Keep text fields short (one or two sentences).
-If something is unknown, give your best estimate and say "est." in that field."""
+Follow each field's format exactly: just the value, with no notes, sources, caveats or "est.".
+If you can't find something, give your best estimate in the same format (except critic_score, which stays empty)."""
 
 
 class ScannedWine(BaseModel):
@@ -284,7 +286,31 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, [{k: w[k] for k in ("name", "vintage", "info")} for w in wines])
         if path == "/guest":
             self.path = "/guest.html"
-        super().do_GET()
+        if not self.send_page():
+            super().do_GET()
+
+    def send_page(self) -> bool:
+        """Send an HTML page with its local scripts and styles linked as name.js?v=<mtime>.
+
+        Cloudflare tells browsers to keep .js/.css for 4 hours whatever we send, so a changed file
+        needs a new URL or a fresh page would run yesterday's script against it."""
+        page = Path(self.translate_path(self.path))
+        if page.is_dir():
+            page /= "index.html"
+        if page.suffix != ".html" or not page.is_file():
+            return False
+
+        def versioned(m):
+            f = Path(self.directory) / m[2]
+            return f'{m[1]}="{m[2]}?v={int(f.stat().st_mtime)}"' if f.is_file() else m[0]
+
+        body = re.sub(r'(src|href)="([\w.-]+\.(?:js|css))"', versioned, page.read_text()).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def do_POST(self):
         if self.path == "/api/logout":
