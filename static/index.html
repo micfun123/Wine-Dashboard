@@ -190,6 +190,7 @@
       <div class="paper">
         <a class="btn ghost" href="/form.html" target="_blank">Print paper form</a>
         <label class="btn ghost">Scan filled form<input type="file" id="scan-file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn ghost">Photo of a bottle<input type="file" id="label-file" accept="image/*" capture="environment" hidden></label>
       </div>
     </div>
     <div class="card hidden" id="soon">
@@ -267,7 +268,7 @@
 <dialog id="scan-dlg">
   <h2>Scanned wines</h2>
   <p class="sub" id="scan-note"></p>
-  <details><summary class="sub">Show the scanned page</summary><img id="scan-img" alt="The scanned form, straightened"></details>
+  <details><summary class="sub">Show the photo</summary><img id="scan-img" alt="The scanned form, straightened"></details>
   <div id="scan-rows"></div>
   <p class="sub">New wines are looked up automatically (about 1p each). Wines you already have just get more bottles.</p>
   <div class="row">
@@ -635,31 +636,36 @@ async function doPrint() {
   window.print();
 }
 
-// ---------- Paper form: scan, review, add ----------
-$('scan-file').addEventListener('change', async e => {
-  const file = e.target.files[0];
-  e.target.value = '';  // allow picking the same photo again
-  if (!file) return;
+// ---------- Paper form or bottle photo: read, review (name, vintage, bottles, location), add ----------
+async function readPhoto(file, endpoint, prepare, reading) {
   const st = $('status');
   st.className = '';
   try {
-    st.textContent = 'Straightening the photo…';
-    const { dataUrl, straightened } = await Scan.prepare(file);
-    st.textContent = 'Reading the handwriting… (can take ~20s)';
-    const { wines: found } = await api('/api/scan', { image: dataUrl.split(',')[1] });
+    st.textContent = 'Preparing the photo…';
+    const { dataUrl, straightened } = await prepare(file);
+    st.textContent = reading;
+    const { wines: found } = await api(endpoint, { image: dataUrl.split(',')[1] });
     st.textContent = '';
     showScan(found, dataUrl, straightened);
   } catch (err) {
     st.className = 'err';
     st.textContent = 'Scan failed: ' + err.message;
   }
+}
+for (const [id, endpoint, prepare, reading] of [
+  ['scan-file', '/api/scan', Scan.prepare, 'Reading the handwriting… (can take ~20s)'],
+  ['label-file', '/api/label', async f => ({ dataUrl: await Scan.photo(f), straightened: true }), 'Reading the label… (can take ~20s)'],
+]) $(id).addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';  // allow picking the same photo again
+  if (file) readPhoto(file, endpoint, prepare, reading);
 });
 
 function showScan(found, dataUrl, straightened) {
   $('scan-img').src = dataUrl;
   const unsure = found.filter(w => w.unsure).length;
   $('scan-note').textContent = [
-    found.length ? `Found ${found.length} wine${found.length === 1 ? '' : 's'}. Check them, untick any you don't want, then add.` : 'No wines were found on the form.',
+    found.length ? `Found ${found.length} wine${found.length === 1 ? '' : 's'}. Check them, untick any you don't want, then add.` : 'No wines were found in the photo.',
     unsure ? `${unsure} highlighted row${unsure === 1 ? ' was' : 's were'} hard to read.` : '',
     straightened ? '' : 'The corner squares were not found, so the photo was used as it was. Keep all four squares in view for best results.',
   ].filter(Boolean).join(' ');
@@ -667,7 +673,7 @@ function showScan(found, dataUrl, straightened) {
       <input type="checkbox" checked aria-label="Include this wine">
       <input class="s-name" value="${esc(w.name)}" maxlength="200" aria-label="Wine name">
       <input class="s-vint" value="${esc(w.vintage)}" maxlength="10" aria-label="Vintage">
-      <input class="s-qty" type="number" min="1" value="${esc(w.qty)}" aria-label="Bottles">
+      <label class="sub">Bottles <input class="s-qty" type="number" min="1" value="${esc(w.qty)}"></label>
       <select class="s-loc" aria-label="Stored in">${['Cellar', 'Fridge'].map(l => `<option ${w.location === l ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span class="s-status">${w.unsure ? 'Please check this one' : ''}</span>
     </div>`).join('');

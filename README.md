@@ -13,6 +13,7 @@ export ANTHROPIC_API_KEY=sk-ant-...
 
 - **Cellar**: a "Drink soon" list at the top shows wines past their window or ending in the next 3 months. Add wines, change bottle counts with − / +, set each wine as stored in the Cellar or the Fridge (and filter by it). Click a row for full details.
 - **Paper form**: "Print paper form" gives an A4 sheet to fill in by hand. Photograph or scan it and use "Scan filled form": the page finds the four black corner squares, straightens the photo, and Claude reads the handwriting. You review and correct the wines before anything is added.
+- **Photo of a bottle**: take a picture of a bottle (or several) and Claude reads the label. You check the name and vintage, choose how many bottles and where they're stored, then add.
 - **Out of stock**: wines you've finished. Their details stay saved, so + restocks them with no lookup.
 - **Dashboard**: a world map of where your bottles come from, and charts by country, style, location, drinking status, vintage, region, grape and drink-by year.
 - **Print / PDF**: two documents, each with tick boxes for what to include:

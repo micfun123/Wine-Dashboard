@@ -151,10 +151,23 @@ const Scan = (() => {
     const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
     for (let j = 0, i = 0; j < g.length; j++, i += 4) { img.data[i] = img.data[i + 1] = img.data[i + 2] = g[j]; img.data[i + 3] = 255; }
     ctx.putImageData(img, 0, 0);
-    // nginx refuses request bodies over 1MB by default, so step the quality down until it fits
+    return fitJpeg(canvas);
+  }
+
+  // nginx refuses request bodies over 1MB by default, so step the quality down until it fits
+  function fitJpeg(canvas) {
     let url;
     for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) if ((url = canvas.toDataURL('image/jpeg', q)).length < 900_000) break;
     return url;
+  }
+
+  // Bottle photo -> colour JPEG data URL, kept in colour because labels rely on it
+  async function photo(file) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return fitJpeg(canvas);
   }
 
   // File from an <input type=file> -> { dataUrl, straightened }
@@ -167,7 +180,7 @@ const Scan = (() => {
     return { dataUrl: grayToJpeg(warp(big.g, big.w, big.h, found.map(([x, y]) => [x * k, y * k]))), straightened: true };
   }
 
-  return { toGray, otsu, squareBlobs, findMarkers, homography, project, warp, prepare, SPAN_MM, PX_PER_MM };
+  return { toGray, otsu, squareBlobs, findMarkers, homography, project, warp, prepare, photo, SPAN_MM, PX_PER_MM };
 })();
 
 if (typeof module !== 'undefined') module.exports = Scan;
