@@ -85,6 +85,10 @@
   .charts .card { height:340px; display:flex; flex-direction:column; }
   .charts h3 { margin:0 0 8px; font:600 18px var(--serif); }
   .charts .card div { flex:1; position:relative; min-height:0; }
+  #fridge { overflow:auto; }
+  #fridge .set { margin:0 0 6px; }
+  #fridge .set b { font:600 36px var(--serif); color:var(--wine); margin-right:6px; }
+  #fridge ul { margin:8px 0 0; padding-left:18px; font-size:14px; }
   .charts .card.wide { grid-column:1 / -1; height:440px; }
   dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
   dialog::backdrop { background:#0006; }
@@ -230,6 +234,7 @@
       <div class="card"><h3>Most valuable holdings</h3><div><canvas id="c-topvalue"></canvas></div></div>
       <div class="card"><h3>Bottles by style</h3><div><canvas id="c-style"></canvas></div></div>
       <div class="card"><h3>Cellar vs fridge</h3><div><canvas id="c-loc"></canvas></div></div>
+      <div class="card"><h3>Fridge temperature</h3><section id="fridge" aria-live="polite"></section></div>
       <div class="card"><h3>Drinking status</h3><div><canvas id="c-status"></canvas></div></div>
       <div class="card"><h3>Bottles by vintage</h3><div><canvas id="c-vintage"></canvas></div></div>
       <div class="card"><h3>Bottles by region (top 10)</h3><div><canvas id="c-region"></canvas></div></div>
@@ -539,7 +544,45 @@ function renderDash() {
   chart('c-region', 'bar', tally(w => w.info.region).slice(0, 10), { horizontal: true, colors: '#4b6c8a' });
   chart('c-drinkby', 'bar', tally(w => String(w.info.drink_to)).sort((a, b) => a[0] - b[0]), { colors: '#6aa58e' });
   chart('c-grape', 'bar', grapeTally(list).slice(0, 12), { horizontal: true, colors: '#6b8f3a' });
+  renderFridge(list.filter(w => loc(w) === 'Fridge'));
   renderMap().catch(() => $('c-map').closest('.card').classList.add('hidden'));  // map is a nice-to-have: hide it if the CDN is unreachable
+}
+
+// "16–18°C" → [16, 18], "8°C" → [8, 8], anything without a number → null
+function tempRange(w) {
+  const n = String(w.info.serving_temp ?? '').match(/\d+(\.\d+)?/g)?.slice(0, 2).map(Number);
+  return n ? [Math.min(...n), Math.max(...n)] : null;
+}
+
+// One setting for the fridge: the range every wine shares, or else the temperature that suits the most bottles.
+function fridgeSetting(list) {
+  const ranged = list.map(w => [w, tempRange(w)]).filter(e => e[1]);
+  if (!ranged.length) return null;
+  const lo = Math.max(...ranged.map(e => e[1][0])), hi = Math.min(...ranged.map(e => e[1][1]));
+  if (lo <= hi) return { lo, hi };
+  // bottle-weighted median of each wine's middle temperature
+  const mids = ranged.flatMap(([w, [a, b]]) => Array(w.qty).fill((a + b) / 2)).sort((a, b) => a - b);
+  const t = Math.round(mids[Math.floor((mids.length - 1) / 2)]);
+  return { lo: t, hi: t };
+}
+
+function renderFridge(list) {
+  const set = fridgeSetting(list);
+  if (!set) {
+    $('fridge').innerHTML = `<p class="sub">${list.length ? 'None of the wines in the fridge has a serving temperature.' : 'Nothing is in the fridge.'}</p>`;
+    return;
+  }
+  const deg = set.lo === set.hi ? `${set.lo}°C` : `${set.lo}–${set.hi}°C`;
+  const note = w => {
+    const r = tempRange(w);
+    if (!r) return 'no serving temperature';
+    if (r[0] > set.hi) return `best at ${w.info.serving_temp}: take it out early to warm up`;
+    if (r[1] < set.lo) return `best at ${w.info.serving_temp}: chill it more before serving`;
+    return w.info.serving_temp;
+  };
+  $('fridge').innerHTML = `<p class="set"><b>${deg}</b>${list.every(w => !tempRange(w) || note(w) === w.info.serving_temp) ? 'suits everything in the fridge' : 'suits most bottles in the fridge'}</p>
+    <ul>${list.sort((a, b) => a.name.localeCompare(b.name)).map(w => `<li><b>${esc(w.name)}</b> ${esc(w.vintage)} <span class="sub">· ${esc(note(w))}</span></li>`).join('')}</ul>
+    <p class="sub">For keeping wine long term rather than serving it, 12°C suits every wine.</p>`;
 }
 
 // A blend counts towards each of its grapes, so totals add up to more than the bottle count.
