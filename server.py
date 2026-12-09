@@ -9,6 +9,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -284,7 +285,31 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, [{k: w[k] for k in ("name", "vintage", "info")} for w in wines])
         if path == "/guest":
             self.path = "/guest.html"
-        super().do_GET()
+        if not self.send_page():
+            super().do_GET()
+
+    def send_page(self) -> bool:
+        """Send an HTML page with its local scripts and styles linked as name.js?v=<mtime>.
+
+        Cloudflare tells browsers to keep .js/.css for 4 hours whatever we send, so a changed file
+        needs a new URL or a fresh page would run yesterday's script against it."""
+        page = Path(self.translate_path(self.path))
+        if page.is_dir():
+            page /= "index.html"
+        if page.suffix != ".html" or not page.is_file():
+            return False
+
+        def versioned(m):
+            f = Path(self.directory) / m[2]
+            return f'{m[1]}="{m[2]}?v={int(f.stat().st_mtime)}"' if f.is_file() else m[0]
+
+        body = re.sub(r'(src|href)="([\w.-]+\.(?:js|css))"', versioned, page.read_text()).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def do_POST(self):
         if self.path == "/api/logout":
