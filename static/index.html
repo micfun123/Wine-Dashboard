@@ -212,6 +212,8 @@
     <div class="card table-wrap">
       <label class="toolbar">Show&nbsp;
         <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
+        &nbsp;&nbsp;Sort by&nbsp;
+        <select id="sort-by" onchange="renderTables()"><option value="name">Name</option><option value="style">Colour</option><option value="country">Country</option><option value="vintage">Vintage</option><option value="drink_to">Drink-by year</option><option value="qty">Most bottles</option></select>
       </label>
       <table>
         <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
@@ -396,9 +398,20 @@ function rowsHtml(list) {
   }).join('');
 }
 
+// Cellar sort orders; ties fall back to the wine's name.
+const styleRank = w => { const i = Object.keys(STYLE_COLORS).indexOf(w.info.style); return i < 0 ? 99 : i; };  // Red, White, Rosé… then any other style
+const SORTS = {
+  name: () => 0,
+  style: (a, b) => styleRank(a) - styleRank(b) || String(a.info.style ?? '').localeCompare(String(b.info.style ?? '')),
+  country: (a, b) => String(a.info.country ?? '').localeCompare(String(b.info.country ?? '')) || String(a.info.region ?? '').localeCompare(String(b.info.region ?? '')),
+  vintage: (a, b) => a.vintage.localeCompare(b.vintage, undefined, { numeric: true }),  // NV sorts after the years
+  drink_to: (a, b) => a.info.drink_to - b.info.drink_to,
+  qty: (a, b) => b.qty - a.qty,
+};
+
 function renderTables() {
-  const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name);
-  const list = inStock().filter(w => !f || loc(w) === f).sort(byName), out = outOfStock().sort(byName);
+  const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name), by = SORTS[$('sort-by').value];
+  const list = inStock().filter(w => !f || loc(w) === f).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
   // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
   const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
