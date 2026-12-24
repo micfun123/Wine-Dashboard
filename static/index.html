@@ -89,6 +89,14 @@
   .charts .set { margin:0 0 6px; }
   .charts .set b { font:600 36px var(--serif); color:var(--wine); margin-right:6px; }
   #fridge ul { margin:8px 0 0; padding-left:18px; font-size:14px; }
+  .layout-bar { display:flex; gap:8px; justify-content:flex-end; margin-bottom:12px; }
+  .charts .card.off { display:none; }
+  #dash.editing .charts .card.off { display:flex; }
+  #dash.editing .card.off > :not(.w-tools) { opacity:.35; }
+  .charts .card .w-tools { display:none; flex:none; gap:6px; margin-bottom:8px; }
+  #dash.editing .w-tools { display:flex; }
+  .w-tools button { min-width:34px; height:30px; border-radius:6px; border:1px solid var(--line); background:#fff; color:var(--wine); font:inherit; cursor:pointer; }
+  .w-tools button:disabled { opacity:.35; cursor:default; }
   .charts .card.wide { grid-column:1 / -1; height:440px; }
   dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
   dialog::backdrop { background:#0006; }
@@ -204,6 +212,8 @@
     <div class="card table-wrap">
       <label class="toolbar">Show&nbsp;
         <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
+        &nbsp;&nbsp;Sort by&nbsp;
+        <select id="sort-by" onchange="renderTables()"><option value="name">Name</option><option value="style">Colour</option><option value="country">Country</option><option value="vintage">Vintage</option><option value="drink_to">Drink-by year</option><option value="qty">Most bottles</option></select>
       </label>
       <table>
         <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
@@ -226,6 +236,10 @@
   </section>
 
   <section id="dash" class="hidden">
+    <div class="layout-bar">
+      <button class="btn ghost hidden" id="reset-layout" onclick="resetLayout()">Reset layout</button>
+      <button class="btn ghost" id="edit-layout" aria-pressed="false" onclick="editLayout()">Edit layout</button>
+    </div>
     <div class="kpis" id="kpis"></div>
     <div class="charts">
       <div class="card wide"><h3>Bottles around the world</h3><div><canvas id="c-map" role="img" aria-label="World map shaded by bottles per country"></canvas></div></div>
@@ -384,9 +398,20 @@ function rowsHtml(list) {
   }).join('');
 }
 
+// Cellar sort orders; ties fall back to the wine's name.
+const styleRank = w => { const i = Object.keys(STYLE_COLORS).indexOf(w.info.style); return i < 0 ? 99 : i; };  // Red, White, Rosé… then any other style
+const SORTS = {
+  name: () => 0,
+  style: (a, b) => styleRank(a) - styleRank(b) || String(a.info.style ?? '').localeCompare(String(b.info.style ?? '')),
+  country: (a, b) => String(a.info.country ?? '').localeCompare(String(b.info.country ?? '')) || String(a.info.region ?? '').localeCompare(String(b.info.region ?? '')),
+  vintage: (a, b) => a.vintage.localeCompare(b.vintage, undefined, { numeric: true }),  // NV sorts after the years
+  drink_to: (a, b) => a.info.drink_to - b.info.drink_to,
+  qty: (a, b) => b.qty - a.qty,
+};
+
 function renderTables() {
-  const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name);
-  const list = inStock().filter(w => !f || loc(w) === f).sort(byName), out = outOfStock().sort(byName);
+  const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name), by = SORTS[$('sort-by').value];
+  const list = inStock().filter(w => !f || loc(w) === f).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
   // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
   const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
@@ -760,6 +785,58 @@ $('scan-add').addEventListener('click', async () => {
   await refresh();
   if (!failed) $('scan-dlg').close();
 });
+
+// Dashboard layout: the order of the tiles and which are hidden.
+// shortcut: kept in this browser's localStorage, so each device has its own layout; save it on the server if it should follow people between devices.
+const LAYOUT_KEY = 'dash-layout', grid = document.querySelector('.charts');
+const tiles = () => [...grid.children];
+const tileId = c => c.querySelector('canvas, section').id;
+const DEFAULT_ORDER = tiles().map(tileId);
+
+function applyLayout(saved) {
+  const byId = Object.fromEntries(tiles().map(c => [tileId(c), c]));
+  const order = [...(saved?.order || []).filter(id => byId[id]), ...DEFAULT_ORDER.filter(id => !saved?.order?.includes(id))];  // new tiles go at the end
+  for (const id of order) { grid.append(byId[id]); byId[id].classList.toggle('off', !!saved?.hidden?.includes(id)); }
+  syncTools();
+}
+
+function syncTools() {
+  tiles().forEach((c, i, all) => {
+    const [up, down, toggle] = c.querySelectorAll('.w-tools button'), off = c.classList.contains('off');
+    up.disabled = i === 0; down.disabled = i === all.length - 1;
+    toggle.textContent = off ? 'Show' : 'Hide';
+    toggle.setAttribute('aria-label', `${toggle.textContent} ${c.querySelector('h3').textContent}`);
+  });
+}
+
+function saveLayout() {
+  localStorage.setItem(LAYOUT_KEY, JSON.stringify({ order: tiles().map(tileId), hidden: tiles().filter(c => c.classList.contains('off')).map(tileId) }));
+}
+
+function editLayout() {
+  const on = $('dash').classList.toggle('editing');
+  $('edit-layout').textContent = on ? 'Done' : 'Edit layout';
+  $('edit-layout').setAttribute('aria-pressed', on);
+  $('reset-layout').classList.toggle('hidden', !on);
+}
+
+function resetLayout() { localStorage.removeItem(LAYOUT_KEY); applyLayout(null); }
+
+for (const c of tiles()) {
+  const name = esc(c.querySelector('h3').textContent);
+  c.insertAdjacentHTML('afterbegin', `<div class="w-tools"><button aria-label="Move ${name} earlier">↑</button><button aria-label="Move ${name} later">↓</button><button></button></div>`);
+}
+grid.addEventListener('click', e => {
+  const b = e.target.closest('.w-tools button');
+  if (!b) return;
+  const c = b.closest('.card'), [up, down] = c.querySelectorAll('.w-tools button');
+  if (b === up) c.previousElementSibling.before(c);
+  else if (b === down) c.nextElementSibling.after(c);
+  else c.classList.toggle('off');
+  syncTools(); saveLayout();
+  (b.disabled ? c.querySelector('.w-tools button:not(:disabled)') : b).focus();  // moving a node drops focus
+});
+try { applyLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY))); } catch { applyLayout(null); }
 
 refresh().catch(err => { $('status').className = 'err'; $('status').textContent = 'Could not load cellar: ' + err.message; });
 </script>
