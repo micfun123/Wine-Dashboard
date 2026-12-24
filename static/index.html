@@ -86,8 +86,8 @@
   .charts h3 { margin:0 0 8px; font:600 18px var(--serif); }
   .charts .card div { flex:1; position:relative; min-height:0; }
   #fridge { overflow:auto; }
-  #fridge .set { margin:0 0 6px; }
-  #fridge .set b { font:600 36px var(--serif); color:var(--wine); margin-right:6px; }
+  .charts .set { margin:0 0 6px; }
+  .charts .set b { font:600 36px var(--serif); color:var(--wine); margin-right:6px; }
   #fridge ul { margin:8px 0 0; padding-left:18px; font-size:14px; }
   .charts .card.wide { grid-column:1 / -1; height:440px; }
   dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
@@ -240,6 +240,8 @@
       <div class="card"><h3>Bottles by region (top 10)</h3><div><canvas id="c-region"></canvas></div></div>
       <div class="card"><h3>Bottles by grape (top 12)</h3><div><canvas id="c-grape"></canvas></div></div>
       <div class="card"><h3>Bottles reaching their drink-by year</h3><div><canvas id="c-drinkby"></canvas></div></div>
+      <div class="card"><h3>Cheapest bottle</h3><section id="cheapest" aria-live="polite"></section></div>
+      <div class="card"><h3>Most expensive bottle</h3><section id="dearest" aria-live="polite"></section></div>
     </div>
   </section>
 </main>
@@ -545,6 +547,9 @@ function renderDash() {
   chart('c-drinkby', 'bar', tally(w => String(w.info.drink_to)).sort((a, b) => a[0] - b[0]), { colors: '#6aa58e' });
   chart('c-grape', 'bar', grapeTally(list).slice(0, 12), { horizontal: true, colors: '#6b8f3a' });
   renderFridge(list.filter(w => loc(w) === 'Fridge'));
+  const prices = priced.map(bottlePrice);
+  renderPrice('cheapest', priced, Math.min(...prices));
+  renderPrice('dearest', priced, Math.max(...prices));
   renderMap().catch(() => $('c-map').closest('.card').classList.add('hidden'));  // map is a nice-to-have: hide it if the CDN is unreachable
 }
 
@@ -583,6 +588,14 @@ function renderFridge(list) {
   $('fridge').innerHTML = `<p class="set"><b>${deg}</b>${list.every(w => !tempRange(w) || note(w) === w.info.serving_temp) ? 'suits everything in the fridge' : 'suits most bottles in the fridge'}</p>
     <ul>${list.sort((a, b) => a.name.localeCompare(b.name)).map(w => `<li><b>${esc(w.name)}</b> ${esc(w.vintage)} <span class="sub">· ${esc(note(w))}</span></li>`).join('')}</ul>
     <p class="sub">For keeping wine long term rather than serving it, 12°C suits every wine.</p>`;
+}
+
+// Every wine at that bottle price, so a tie shows all of them.
+function renderPrice(id, priced, price) {
+  const hits = priced.filter(w => bottlePrice(w) === price).sort((a, b) => a.name.localeCompare(b.name));
+  $(id).innerHTML = hits.length ? `<p class="set"><b>${money(price)}</b>a bottle</p>
+    ${hits.map(w => `<p><b>${esc(w.name)}</b> ${esc(w.vintage)} <span class="sub">· ${esc(w.info.country || '')} · ${w.qty} in stock</span></p>`).join('')}`
+    : '<p class="sub">No wine in stock has a price yet.</p>';
 }
 
 // A blend counts towards each of its grapes, so totals add up to more than the bottle count.
