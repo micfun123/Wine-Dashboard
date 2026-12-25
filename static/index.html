@@ -214,6 +214,8 @@
         <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
         &nbsp;&nbsp;Sort by&nbsp;
         <select id="sort-by" onchange="renderTables()"><option value="name">Name</option><option value="style">Colour</option><option value="country">Country</option><option value="vintage">Vintage</option><option value="drink_to">Drink-by year</option><option value="qty">Most bottles</option></select>
+        &nbsp;&nbsp;Price&nbsp;
+        <select id="price-filter" onchange="renderTables()"><option value="">Any price</option><option value="0-20">Under £20</option><option value="20-50">£20–50</option><option value="50-100">£50–100</option><option value="100-250">£100–250</option><option value="250-">Over £250</option><option value="none">No price</option></select>
       </label>
       <table>
         <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
@@ -409,9 +411,18 @@ const SORTS = {
   qty: (a, b) => b.qty - a.qty,
 };
 
+// Price band "lo-hi" in pounds per bottle (lo included, hi not; no hi = no upper limit), "none" = unpriced, "" = any.
+function inPriceBand(w, band) {
+  if (!band) return true;
+  const p = bottlePrice(w);
+  if (band === 'none') return p === null;
+  const [lo, hi] = band.split('-');
+  return p !== null && p >= +lo && (hi === '' || p < +hi);
+}
+
 function renderTables() {
   const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name), by = SORTS[$('sort-by').value];
-  const list = inStock().filter(w => !f || loc(w) === f).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
+  const list = inStock().filter(w => (!f || loc(w) === f) && inPriceBand(w, $('price-filter').value)).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
   // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
   const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
@@ -420,6 +431,7 @@ function renderTables() {
   $('soon').classList.toggle('hidden', !soon.length);
   $('rows-out').innerHTML = rowsHtml(out);
   $('empty').classList.toggle('hidden', list.length > 0);
+  $('empty').textContent = inStock().length ? 'No wines match these filters.' : 'No wines here — add a bottle above.';
   $('empty-out').classList.toggle('hidden', out.length > 0);
   $('t-out').textContent = `Out of stock (${out.length})`;
 }
