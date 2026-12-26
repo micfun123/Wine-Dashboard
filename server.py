@@ -20,7 +20,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import anthropic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 ROOT = Path(__file__).parent
 DATA = Path(os.environ.get("WINE_DATA", ROOT / "data.json"))
@@ -109,11 +109,11 @@ def check_jpeg(data: str) -> str:
     try:
         raw = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):
-        raise ValueError("image must be base64") from None
+        raise ValueError("That photo couldn’t be read. Please try another.") from None
     if not raw.startswith(b"\xff\xd8"):
-        raise ValueError("image must be a JPEG")
+        raise ValueError("The photo must be a JPEG.")
     if len(raw) > 5_000_000:
-        raise ValueError("image is too large (max 5MB)")
+        raise ValueError("The photo is too large (5 MB at most).")
     return data
 
 
@@ -175,17 +175,21 @@ def valid_session(cookie_header: str) -> bool:
 def check_manual(info) -> dict:
     """Validate details typed in by hand (instead of a Claude lookup)."""
     if not isinstance(info, dict):
-        raise ValueError("info must be an object")
-    wine = WineInfo.model_validate(info).model_dump()  # pydantic's ValidationError is a ValueError
+        raise ValueError("The wine details couldn’t be read.")
+    try:
+        wine = WineInfo.model_validate(info).model_dump()
+    except ValidationError as e:  # name the fields in plain words instead of pydantic's report
+        fields = dict.fromkeys(str(err["loc"][0]).replace("_", " ") for err in e.errors() if err["loc"])
+        raise ValueError(f"Please check these details: {', '.join(fields)}.") from None
     for field, value in wine.items():
         if isinstance(value, str):
             wine[field] = value.strip()
             if len(wine[field]) > 1000:
-                raise ValueError(f"{field} is too long (max 1000 characters)")
+                raise ValueError(f"{field.replace('_', ' ').capitalize()} is too long (1,000 characters at most).")
     if not wine["country"]:
-        raise ValueError("country is required")
+        raise ValueError("Please enter a country.")
     if not 1800 <= wine["drink_from"] <= wine["drink_to"] <= 2200:
-        raise ValueError("drink window must be years with 'from' no later than 'to'")
+        raise ValueError("Enter the drink window as years, with “drink from” no later than “drink by”.")
     return wine
 
 
@@ -273,10 +277,10 @@ class Handler(SimpleHTTPRequestHandler):
             return super().do_GET()
         if path not in GUEST_PATHS and not self.is_admin():
             if path.startswith("/api/"):
-                return self.send_json(401, {"error": "please log in"})
+                return self.send_json(401, {"error": "Please sign in."})
             if ADMIN_PASSWORD:
                 return self.redirect("/login")
-            return self.send_json(403, {"error": "guests can only view /guest"})
+            return self.send_json(403, {"error": "Guests can only view the wine list."})
         if path == "/api/wines":
             with LOCK:
                 return self.send_json(200, list(load().values()))
@@ -318,10 +322,10 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/login":
             return self.login()
         if not self.is_admin():
-            return self.send_json(401 if ADMIN_PASSWORD else 403, {"error": "please log in"})
+            return self.send_json(401 if ADMIN_PASSWORD else 403, {"error": "Please sign in."})
         length = int(self.headers.get("Content-Length") or 0)
         if length > 8_000_000:  # a scanned form is well under this once base64-encoded
-            return self.send_json(413, {"error": "upload too large"})
+            return self.send_json(413, {"error": "That file is too large."})
         try:
             body = json.loads(self.rfile.read(length))
             if self.path == "/api/scan":
@@ -331,34 +335,36 @@ class Handler(SimpleHTTPRequestHandler):
             qty = int(body.get("qty", 1))
             location = body.get("location", "Cellar")
             if not 0 <= qty <= 10000:
-                raise ValueError("qty must be 0-10000")
+                raise ValueError("Bottles must be between 0 and 10,000.")
             if location not in LOCATIONS:
-                raise ValueError(f"location must be one of {LOCATIONS}")
+                raise ValueError(f"Stored in must be {' or '.join(LOCATIONS)}.")
             if self.path == "/api/wines":
                 name, vintage = str(body["name"]).strip(), str(body.get("vintage") or "NV").strip()
                 if not name or len(name) > 200 or len(vintage) > 10 or qty < 1:
-                    raise ValueError("need a name (≤200 chars), vintage (≤10 chars) and qty ≥ 1")
+                    raise ValueError("Enter a wine name (200 characters at most), a vintage (10 characters at most) and at least 1 bottle.")
                 manual = check_manual(body["info"]) if body.get("info") is not None else None
                 return self.send_json(200, add_wine(name, vintage, qty, location, manual))
             if self.path == "/api/qty":
                 return self.send_json(200, set_qty(str(body["key"]), qty))
             if self.path == "/api/location":
                 return self.send_json(200, set_location(str(body["key"]), location))
-            self.send_json(404, {"error": "not found"})
-        except (ValueError, KeyError, TypeError) as e:
+            self.send_json(404, {"error": "Not found."})
+        except KeyError as e:
+            self.send_json(400, {"error": f"Missing {e.args[0]}."})
+        except (ValueError, TypeError) as e:
             self.send_json(400, {"error": str(e)})
         except Exception as e:  # API/network errors: report to the page instead of dropping the connection
             # not 502: Cloudflare swaps an origin 502's body for its own page, hiding this message
             print(f"lookup/update failed: {e!r}", flush=True)
-            self.send_json(500, {"error": f"{type(e).__name__}: {e}"})
+            self.send_json(500, {"error": "Something went wrong. Please try again in a moment."})
 
     def login(self):
         if not ADMIN_PASSWORD:
-            return self.send_json(400, {"error": "login is not enabled (set ADMIN_PASSWORD)"})
+            return self.send_json(400, {"error": "Sign-in isn’t set up on this server."})
         try:
             given = str(json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 4096)))["password"])
         except (ValueError, KeyError, TypeError):
-            return self.send_json(400, {"error": "password required"})
+            return self.send_json(400, {"error": "Please enter your password."})
         if not hmac.compare_digest(given.encode(), ADMIN_PASSWORD.encode()):
             time.sleep(1)  # slows down password guessing
             return self.send_json(401, {"error": "That password isn't right."})

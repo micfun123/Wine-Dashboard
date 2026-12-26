@@ -25,7 +25,7 @@
 fetch('/api/menu').then(r => r.json()).then(list => {
   document.getElementById('menu').innerHTML = list.length
     ? menuHtml(list, { producer: true, region: true, grapes: true, notes: true, food: true, peak: true }, 'The Wine List', 'A selection from our cellar')
-    : '<p class="empty">The cellar is resting tonight. Please ask your host.</p>';
+    : '<p class="empty">There are no wines on the list right now.</p>';
 }).catch(() => { document.getElementById('menu').innerHTML = '<p class="empty">The wine list is unavailable right now.</p>'; });
 </script>
 </body>
