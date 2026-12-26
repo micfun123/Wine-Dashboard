@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   push:
-    branches: [main, qa]  # qa -> wine.michaelrbparker.com, main -> parkers-wine.michaelrbparker.com
+    branches: [main, qa]  # qa -> wine.michaelrbparker.com, main -> parkers.keepandcellar.uk
   workflow_dispatch:
 
 concurrency: deploy
@@ -45,14 +45,14 @@ jobs:
           # Each branch has its own copy of the code and its own service; data, venv and env files are shared
           case "$GITHUB_REF_NAME" in
             qa)   APP=app-qa SERVICE=wine-dashboard     PORT=8000 ;;  # your cellar
-            main) APP=app    SERVICE=wine-dashboard-mum PORT=8001 ;;  # parkers-wine; started with an empty cellar
+            main) APP=app    SERVICE=wine-dashboard-mum PORT=8001 ;;  # parkers.keepandcellar.uk; started with an empty cellar
             *)    echo "::error::only main and qa deploy (got $GITHUB_REF_NAME)"; exit 1 ;;
           esac
           rsync -az --delete --exclude .git --exclude .github --exclude .env --exclude data.json \
             ./ "wine@$HOST:/srv/wine-dashboard/$APP/"
           printf 'ANTHROPIC_API_KEY=%s\nADMIN_PASSWORD=%s\n' "$ANTHROPIC_API_KEY" "$ADMIN_PASSWORD" \
             | ssh "wine@$HOST" 'umask 077; cat > /srv/wine-dashboard/env'
-          # parkers-wine: same API key, its own password (its service also reads env-mum)
+          # parkers.keepandcellar.uk: same API key, its own password (its service also reads env-mum)
           printf 'ADMIN_PASSWORD=%s\n' "$MUM_ADMIN_PASSWORD" \
             | ssh "wine@$HOST" 'umask 077; cat > /srv/wine-dashboard/env-mum'
           ssh "wine@$HOST" "APP=$APP SERVICE=$SERVICE PORT=$PORT bash -s" <<'REMOTE'
