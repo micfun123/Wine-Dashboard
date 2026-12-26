@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   push:
-    branches: [main, qa]  # qa -> wine.michaelrbparker.com, main -> parkers.keepandcellar.uk
+    branches: [main, qa]  # qa -> demo.keepandcellar.uk, main -> parkers.keepandcellar.uk
   workflow_dispatch:
 
 concurrency: deploy

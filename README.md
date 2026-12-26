@@ -27,7 +27,7 @@ Without `ADMIN_PASSWORD`, the admin side works only from this computer, and requ
 
 Pushes run the tests and, if they pass, deploy through GitHub Actions (`.github/workflows/deploy.yml`):
 
-- **`qa`** → https://wine.michaelrbparker.com (your cellar). Merge changes into `qa` first and try them here.
+- **`qa`** → https://demo.keepandcellar.uk (your cellar, used as the demo; the old wine.michaelrbparker.com address redirects there). Merge changes into `qa` first and try them here.
 - **`main`** → https://parkers.keepandcellar.uk (the second cellar; the old parkers-wine.michaelrbparker.com address redirects there). Merge `qa` into `main` once you're happy.
 
 
@@ -35,6 +35,6 @@ Pushes run the tests and, if they pass, deploy through GitHub Actions (`.github/
 - **Access:** the admin pages need you to sign in at `/login`. The session cookie lasts 30 days, and changing the password logs everyone out. `/guest` is public and read-only.
 - **Secrets** (GitHub → Settings → Secrets): `DEPLOY_SSH_KEY` (can log in only as `wine`, which can only restart this service), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `ANTHROPIC_API_KEY`, `ADMIN_PASSWORD` and `MUM_ADMIN_PASSWORD`. Change one with `gh secret set <NAME>`, then re-run the workflow (`gh workflow run deploy.yml`). A deploy without `ADMIN_PASSWORD` is refused.
 - **Server data:** deploys never touch `data/data.json`. The first deploy seeds it from `demo_data.json`.
-- **Second cellar:** https://parkers.keepandcellar.uk runs the `main` code for another person, with its own data (`data/mum.json`, starts empty) and password (`MUM_ADMIN_PASSWORD` secret). It runs from `app/` as the `wine-dashboard-mum` service on 127.0.0.1:8001, which reads `/srv/wine-dashboard/env-mum` on top of `env`. Its nginx site (`/etc/nginx/sites-available/parkers-wine`) serves it on 443 with a self-signed certificate, because Cloudflare uses "Full" mode on keepandcellar.uk, and redirects the old address and plain HTTP to it.
+- **Second cellar:** https://parkers.keepandcellar.uk runs the `main` code for another person, with its own data (`data/mum.json`, starts empty) and password (`MUM_ADMIN_PASSWORD` secret). It runs from `app/` as the `wine-dashboard-mum` service on 127.0.0.1:8001, which reads `/srv/wine-dashboard/env-mum` on top of `env`. Its nginx site (`/etc/nginx/sites-available/parkers-wine`) and the qa one (`/etc/nginx/sites-available/wine.michaelrbparker.com`) serve them on 443 with a self-signed certificate, because Cloudflare uses "Full" mode on keepandcellar.uk, and redirect the old addresses and plain HTTP to them.
 
 `data.json` is git-ignored. Back it up, because it holds your cellar and every lookup. Delete it to start from an empty cellar. Run tests with `.venv/bin/python test_server.py` and `node test_scan.js`.
