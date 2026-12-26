@@ -54,6 +54,7 @@
   #status.err { color:var(--bad); }
   #soon h3 { margin:0 0 6px; font:600 18px var(--serif); color:var(--wine); }
   #soon ul { margin:0; padding-left:18px; } #soon li { margin:4px 0; }
+  #csv-btn { float:right; margin-left:8px; }
   .toolbar { flex-direction:row; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   #search { width:100%; max-width:420px; }
   .table-wrap { overflow-x:auto; }
@@ -211,6 +212,7 @@
       <ul id="soon-list"></ul>
     </div>
     <div class="card table-wrap">
+      <button class="btn ghost" id="csv-btn" onclick="downloadCsv()">Download CSV</button>
       <label class="toolbar"><input id="search" type="search" placeholder="Search wine, producer, region, grape…" aria-label="Search the cellar" oninput="renderTables()"></label>
       <label class="toolbar">Show&nbsp;
         <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
@@ -422,6 +424,23 @@ function inPriceBand(w, band) {
   return p !== null && p >= +lo && (hi === '' || p < +hi);
 }
 
+// Every wine, in and out of stock, with all its details, for Excel or Numbers.
+const CSV_COLS = [['Wine', w => w.name], ['Vintage', w => w.vintage], ['Bottles', w => w.qty], ['Stored in', loc],
+  ...Object.entries({ producer: 'Producer', country: 'Country', region: 'Region', grapes: 'Grapes', style: 'Style', drink_from: 'Drink from', drink_to: 'Drink by',
+    peak: 'Peak', alcohol: 'Alcohol', price_estimate: 'Price per bottle', critic_score: 'Critic score', serving_temp: 'Serving temperature', decant: 'Decanting',
+    tasting_notes: 'Tasting notes', food_pairing: 'Food pairing' }).map(([k, label]) => [label, w => w.info[k]])];
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;  // stops spreadsheets running a value as a formula
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function downloadCsv() {
+  const rows = [CSV_COLS.map(c => c[0]), ...[...wines].sort((a, b) => a.name.localeCompare(b.name)).map(w => CSV_COLS.map(c => c[1](w)))];
+  const blob = new Blob(['\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' });  // BOM so Excel reads accents
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `wine-cellar-${new Date().toISOString().slice(0, 10)}.csv` });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 // Accent- and case-insensitive, so "chateau" finds "Château".
 const fold = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const matchesSearch = (w, q) => !q || fold([w.name, w.vintage, w.info.producer, w.info.country, w.info.region, w.info.grapes, w.info.style].join(' ')).includes(q);
