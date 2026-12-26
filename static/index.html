@@ -227,7 +227,7 @@
 
   <section id="out" class="hidden">
     <h2 class="page">Out of stock</h2>
-    <p class="sub">Wines you've finished. Their details are saved, so restocking with + costs nothing to look up.</p>
+    <p class="sub">Wines you've finished. Their details are kept, so press + to restock one.</p>
     <div class="card table-wrap">
       <table>
         <thead><tr><th>Wine</th><th>Vintage</th><th>Origin</th><th>Style</th><th>Drink window</th><th>Stored in</th><th>Bottles</th></tr></thead>
@@ -292,7 +292,7 @@
   <p class="sub" id="scan-note"></p>
   <details><summary class="sub">Show the photo</summary><img id="scan-img" alt="The scanned form, straightened"></details>
   <div id="scan-rows"></div>
-  <p class="sub">New wines are looked up automatically (about 1p each). Wines you already have just get more bottles.</p>
+  <p class="sub">New wines are looked up automatically. Wines already in your cellar just get more bottles.</p>
   <div class="row">
     <button class="btn ghost" onclick="$('scan-dlg').close()">Close</button>
     <button class="btn primary" id="scan-add">Add ticked wines</button>
@@ -350,9 +350,9 @@ const DEFAULTS = {
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-  if (r.status === 401) { location.href = '/login'; throw new Error('Session expired, please log in'); }
+  if (r.status === 401) { location.href = '/login'; throw new Error('Your session has expired. Please sign in again.'); }
   // a proxy (nginx/Cloudflare) can answer with an HTML or text error page instead of our JSON
-  const j = await r.json().catch(() => ({ error: `server error ${r.status} ${r.statusText}`.trim() }));
+  const j = await r.json().catch(() => ({ error: 'Something went wrong. Please try again.' }));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
@@ -497,11 +497,11 @@ $('add').addEventListener('submit', async e => {
   const info = manual ? Object.fromEntries(DETAIL_FIELDS.map(([f, , type]) =>
     [f, type === 'number' ? Number($('d-' + f).value) : $('d-' + f).value.trim()])) : undefined;
   $('status').className = '';
-  $('status').textContent = known ? 'Adding…' : manual ? 'Saving…' : `Looking up ${name} ${vintage}… (can take ~30s)`;
+  $('status').textContent = known ? 'Adding…' : manual ? 'Saving…' : `Looking up ${name} ${vintage}. This can take up to 30 seconds…`;
   e.submitter.disabled = true;
   try {
     await api('/api/wines', { name, vintage, qty, location, info });
-    $('status').textContent = `Added ${qty} × ${name} ${vintage}${known ? ' (already saved, so its details were kept)' : ''}.`;
+    $('status').textContent = `Added ${qty} × ${name} ${vintage}${known ? ' (already in your cellar, so its details are unchanged)' : ''}.`;
     $('add').reset();
     document.querySelector(`input[name=mode][value=${mode}]`).checked = true;  // stay in the same mode for the next wine
     syncMode();
@@ -744,8 +744,8 @@ async function readPhoto(file, endpoint, prepare, reading) {
   }
 }
 for (const [id, endpoint, prepare, reading] of [
-  ['scan-file', '/api/scan', Scan.prepare, 'Reading the handwriting… (can take ~20s)'],
-  ['label-file', '/api/label', async f => ({ dataUrl: await Scan.photo(f), straightened: true }), 'Reading the label… (can take ~20s)'],
+  ['scan-file', '/api/scan', Scan.prepare, 'Reading the handwriting. This can take up to 20 seconds…'],
+  ['label-file', '/api/label', async f => ({ dataUrl: await Scan.photo(f), straightened: true }), 'Reading the label. This can take up to 20 seconds…'],
 ]) $(id).addEventListener('change', e => {
   const file = e.target.files[0];
   e.target.value = '';  // allow picking the same photo again
@@ -850,7 +850,7 @@ grid.addEventListener('click', e => {
 });
 try { applyLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY))); } catch { applyLayout(null); }
 
-refresh().catch(err => { $('status').className = 'err'; $('status').textContent = 'Could not load cellar: ' + err.message; });
+refresh().catch(err => { $('status').className = 'err'; $('status').textContent = 'Couldn’t load your cellar: ' + err.message; });
 </script>
 </body>
 </html>
