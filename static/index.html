@@ -99,6 +99,8 @@
   #dash.editing .w-tools { display:flex; }
   .w-tools button { min-width:34px; height:30px; border-radius:6px; border:1px solid var(--line); background:#fff; color:var(--wine); font:inherit; cursor:pointer; }
   .w-tools button:disabled { opacity:.35; cursor:default; }
+  .charts h3 .key { font:12px system-ui, sans-serif; color:var(--muted); margin-left:10px; white-space:nowrap; }
+  .charts h3 .key i { display:inline-block; width:12px; height:8px; border-radius:2px; margin:0 4px 0 8px; }
   .charts .card.wide { grid-column:1 / -1; height:440px; }
   dialog { border:0; border-radius:12px; padding:22px; width:min(600px, 92vw); }
   dialog::backdrop { background:#0006; }
@@ -249,6 +251,7 @@
     <div class="kpis" id="kpis"></div>
     <div class="charts">
       <div class="card wide"><h3>Bottles around the world</h3><div><canvas id="c-map" role="img" aria-label="World map shaded by bottles per country"></canvas></div></div>
+      <div class="card wide"><h3>Drinking timeline <span class="key"><i style="background:#93c4a6"></i>ready <i style="background:#e6c483"></i>too young <i style="background:#dc9e9e"></i>past peak <i style="background:#5a1a2b"></i>at its best</span></h3><div><canvas id="c-timeline" role="img" aria-label="Each wine's drinking window and peak years, with a line at today"></canvas></div></div>
       <div class="card"><h3>Bottles by country</h3><div><canvas id="c-country"></canvas></div></div>
       <div class="card"><h3>Estimated value by country</h3><div><canvas id="c-value"></canvas></div></div>
       <div class="card"><h3>Most valuable holdings</h3><div><canvas id="c-topvalue"></canvas></div></div>
@@ -307,6 +310,7 @@
 
 <script>
 const YEAR = new Date().getFullYear();
+const short = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
@@ -595,7 +599,6 @@ function renderDash() {
 
   chart('c-country', 'bar', tally(w => w.info.country), { horizontal: true, colors: '#5a1a2b' });
   chart('c-value', 'bar', tally(w => w.info.country, wineValue).filter(e => e[1] > 0), { horizontal: true, colors: '#a8844e', money: true });
-  const short = s => s.length > 24 ? s.slice(0, 23) + '…' : s;
   chart('c-topvalue', 'bar', list.map(w => [`${short(w.name)} ${w.vintage}`, wineValue(w)]).filter(e => e[1] > 0)
     .sort((a, b) => b[1] - a[1]).slice(0, 8), { horizontal: true, colors: '#5a1a2b', money: true });
   const styles = tally(w => w.info.style);
@@ -608,6 +611,7 @@ function renderDash() {
   chart('c-region', 'bar', tally(w => w.info.region).slice(0, 10), { horizontal: true, colors: '#4b6c8a' });
   chart('c-drinkby', 'bar', tally(w => String(w.info.drink_to)).sort((a, b) => a[0] - b[0]), { colors: '#6aa58e' });
   chart('c-grape', 'bar', grapeTally(list).slice(0, 12), { horizontal: true, colors: '#6b8f3a' });
+  renderTimeline(list);
   renderFridge(list.filter(w => loc(w) === 'Fridge'));
   const prices = priced.map(bottlePrice);
   $('prices').innerHTML = priced.length ? priceHtml('Cheapest', priced, Math.min(...prices)) + priceHtml('Most expensive', priced, Math.max(...prices))
@@ -631,6 +635,59 @@ function fridgeSetting(list) {
   const mids = ranged.flatMap(([w, [a, b]]) => Array(w.qty).fill((a + b) / 2)).sort((a, b) => a - b);
   const t = Math.round(mids[Math.floor((mids.length - 1) / 2)]);
   return { lo: t, hi: t };
+}
+
+// "2028–2032" → [2028, 2032], "2030" → [2030, 2030], anything without a year → null
+function peakYears(w) {
+  const y = String(w.info.peak ?? '').match(/\b(19|20)\d{2}\b/g)?.map(Number);
+  return y ? [Math.min(...y), Math.max(...y)] : null;
+}
+
+// One bar per wine from its first to its last drinking year, the peak darker inside it, and a line at today.
+// Windows are whole years ending 31 Dec, so a bar runs to the start of the year after drink_to.
+function renderTimeline(list) {
+  const ws = list.filter(w => w.info.drink_from && w.info.drink_to)
+    .sort((a, b) => a.info.drink_to - b.info.drink_to || a.info.drink_from - b.info.drink_from || a.name.localeCompare(b.name));
+  $('c-timeline').closest('.card').style.height = `${Math.max(300, ws.length * 26 + 110)}px`;  // room for every name
+  const now = YEAR + (Date.now() - new Date(YEAR, 0, 1)) / (366 * 864e5);
+  const years = c => `${c.raw[0]}${c.raw[1] - 1 > c.raw[0] ? `–${c.raw[1] - 1}` : ''}`;
+  charts['c-timeline']?.destroy();
+  charts['c-timeline'] = new Chart($('c-timeline'), {
+    type: 'bar',
+    data: {
+      labels: ws.map(w => `${short(w.name)} ${w.vintage}`),
+      datasets: [
+        { label: 'Peak', data: ws.map(w => { const p = peakYears(w); return p && [p[0], p[1] + 1]; }),
+          backgroundColor: '#5a1a2b', borderRadius: 3, grouped: false, barPercentage: 0.45 },
+        { label: 'Drinking window', data: ws.map(w => [w.info.drink_from, w.info.drink_to + 1]),
+          backgroundColor: ws.map(w => ({ Hold: '#e6c483', Ready: '#93c4a6', Past: '#dc9e9e' })[status(w)]), borderRadius: 4, grouped: false, barPercentage: 0.85 },
+      ],
+    },
+    options: {
+      indexAxis: 'y', maintainAspectRatio: false, layout: { padding: { top: 16 } },  // room for the "Today" label
+      scales: {
+        x: { min: Math.min(YEAR, ...ws.map(w => w.info.drink_from)), max: Math.max(YEAR + 1, ...ws.map(w => w.info.drink_to + 1)),
+             ticks: { precision: 0, callback: String } },  // String: no "2,030"
+        y: { ticks: { autoSkip: false } },
+      },
+      plugins: {
+        legend: { display: false },  // the colour key is in the heading: a legend would colour "window" by the first bar
+        tooltip: { callbacks: { label: c => c.datasetIndex ? `Drink ${years(c)} · ${statusLabel[status(ws[c.dataIndex])]}` : `At its best ${years(c)}` } },
+      },
+    },
+    plugins: [{
+      id: 'today',
+      afterDatasetsDraw(ch) {
+        const x = ch.scales.x.getPixelForValue(now), { top, bottom } = ch.chartArea, g = ch.ctx;
+        g.save();
+        g.strokeStyle = '#221a1c'; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+        g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke();
+        g.fillStyle = '#221a1c'; g.font = '600 11px system-ui'; g.textAlign = 'center';
+        g.fillText('Today', x, top - 4);
+        g.restore();
+      },
+    }],
+  });
 }
 
 function renderFridge(list) {
