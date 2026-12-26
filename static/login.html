@@ -37,12 +37,12 @@
 <main class="card">
   <div class="orn" aria-hidden="true">❦</div>
   <h1>Wine Cellar</h1>
-  <p class="sub">Members only</p>
+  <p class="sub">Sign in to your cellar</p>
   <hr>
   <form id="f">
     <label for="pw">Password</label>
     <input id="pw" type="password" autocomplete="current-password" required autofocus>
-    <button>Enter the cellar</button>
+    <button>Sign in</button>
     <p class="err" id="err" role="alert"></p>
   </form>
   <p class="foot"><a href="/guest">View the wine list as a guest</a></p>
@@ -57,7 +57,7 @@ document.getElementById('f').addEventListener('submit', async e => {
                                           body: JSON.stringify({ password: document.getElementById('pw').value }) });
     if (r.ok) return location.replace('/');
     err.textContent = (await r.json()).error || 'Sign in failed.';
-  } catch { err.textContent = 'Could not reach the cellar. Please try again.'; }
+  } catch { err.textContent = 'Couldn’t connect. Check your connection and try again.'; }
   btn.disabled = false;
 });
 </script>
