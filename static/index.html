@@ -251,7 +251,7 @@
     <div class="kpis" id="kpis"></div>
     <div class="charts">
       <div class="card wide"><h3>Bottles around the world</h3><div><canvas id="c-map" role="img" aria-label="World map shaded by bottles per country"></canvas></div></div>
-      <div class="card wide"><h3>Drinking timeline <span class="key"><i style="background:#93c4a6"></i>ready <i style="background:#e6c483"></i>too young <i style="background:#dc9e9e"></i>past peak <i style="background:#5a1a2b"></i>at its best</span></h3><div><canvas id="c-timeline" role="img" aria-label="Each wine's drinking window and peak years, with a line at today"></canvas></div></div>
+      <div class="card wide"><h3>Drinking timeline <span class="key"><i style="background:#93c4a6"></i>ready <i style="background:#e6c483"></i>too young <i style="background:#dc9e9e"></i>too old · darker band: peak years</span></h3><div><canvas id="c-timeline" role="img" aria-label="Each wine's drinking window and peak years, with a line at today"></canvas></div></div>
       <div class="card"><h3>Bottles by country</h3><div><canvas id="c-country"></canvas></div></div>
       <div class="card"><h3>Estimated value by country</h3><div><canvas id="c-value"></canvas></div></div>
       <div class="card"><h3>Most valuable holdings</h3><div><canvas id="c-topvalue"></canvas></div></div>
@@ -318,7 +318,7 @@ let wines = [];
 const charts = {};
 
 const status = w => YEAR < w.info.drink_from ? 'Hold' : YEAR > w.info.drink_to ? 'Past' : 'Ready';
-const statusLabel = { Ready: 'Ready to drink', Hold: 'Too young', Past: 'Past peak' };
+const statusLabel = { Ready: 'Ready to drink', Hold: 'Too young', Past: 'Too old' };  // "peak" is its own field, so not "past peak"
 const inStock = () => wines.filter(w => w.qty > 0);
 const outOfStock = () => wines.filter(w => w.qty === 0);
 const loc = w => w.location || 'Cellar';  // wines added before locations existed
@@ -375,7 +375,7 @@ const plural = n => `${n} yr${n === 1 ? '' : 's'}`;
 const windowCaption = w => ({
   Ready: `drink by ${w.info.drink_to}`,
   Hold: `opens in ${plural(w.info.drink_from - YEAR)}`,
-  Past: `past peak ${plural(YEAR - w.info.drink_to)}`,
+  Past: `drink-by passed ${plural(YEAR - w.info.drink_to)} ago`,
 })[status(w)];
 
 function timeline(w, lo, hi) {
@@ -645,6 +645,7 @@ function peakYears(w) {
 
 // One bar per wine from its first to its last drinking year, the peak darker inside it, and a line at today.
 // Windows are whole years ending 31 Dec, so a bar runs to the start of the year after drink_to.
+const TIMELINE_COLOURS = { Ready: ['#93c4a6', '#3f7d58'], Hold: ['#e6c483', '#a9802f'], Past: ['#dc9e9e', '#a84d4d'] };  // [window, peak]
 function renderTimeline(list) {
   const ws = list.filter(w => w.info.drink_from && w.info.drink_to)
     .sort((a, b) => a.info.drink_to - b.info.drink_to || a.info.drink_from - b.info.drink_from || a.name.localeCompare(b.name));
@@ -657,10 +658,11 @@ function renderTimeline(list) {
     data: {
       labels: ws.map(w => `${short(w.name)} ${w.vintage}`),
       datasets: [
-        { label: 'Peak', data: ws.map(w => { const p = peakYears(w); return p && [p[0], p[1] + 1]; }),
-          backgroundColor: '#5a1a2b', borderRadius: 3, grouped: false, barPercentage: 0.45 },
+        // peak in a darker shade of the wine's own status colour: a past or future peak, never "at its best now"
+        { label: 'Peak years', data: ws.map(w => { const p = peakYears(w); return p && [p[0], p[1] + 1]; }),
+          backgroundColor: ws.map(w => TIMELINE_COLOURS[status(w)][1]), borderRadius: 3, grouped: false, barPercentage: 0.45 },
         { label: 'Drinking window', data: ws.map(w => [w.info.drink_from, w.info.drink_to + 1]),
-          backgroundColor: ws.map(w => ({ Hold: '#e6c483', Ready: '#93c4a6', Past: '#dc9e9e' })[status(w)]), borderRadius: 4, grouped: false, barPercentage: 0.85 },
+          backgroundColor: ws.map(w => TIMELINE_COLOURS[status(w)][0]), borderRadius: 4, grouped: false, barPercentage: 0.85 },
       ],
     },
     options: {
@@ -672,7 +674,7 @@ function renderTimeline(list) {
       },
       plugins: {
         legend: { display: false },  // the colour key is in the heading: a legend would colour "window" by the first bar
-        tooltip: { callbacks: { label: c => c.datasetIndex ? `Drink ${years(c)} · ${statusLabel[status(ws[c.dataIndex])]}` : `At its best ${years(c)}` } },
+        tooltip: { callbacks: { label: c => c.datasetIndex ? `Drink ${years(c)} · ${statusLabel[status(ws[c.dataIndex])]}` : `Peak years ${years(c)}` } },
       },
     },
     plugins: [{
