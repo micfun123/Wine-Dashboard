@@ -48,7 +48,9 @@ class WineInfo(BaseModel):
 
 
 PROMPT = """Look up this wine and fill in every field: {name}, vintage {vintage}.
-Use web search for the drinking window, critic scores and price where you can.
+First find the producer's official website and read its page for this wine (its tech sheet or fact sheet, if there is one):
+trust it for grapes, region, style, tasting notes, pairing and the drinking window.
+Then use web search for critic scores and current price, which producers don't publish.
 Follow each field's format exactly: just the value, with no notes, sources, caveats or "est.".
 If you can't find something, give your best estimate in the same format (except critic_score, which stays empty)."""
 
@@ -123,7 +125,9 @@ def lookup(name: str, vintage: str) -> dict:
         max_tokens=16000,
         output_config={"effort": "low"},
         # Haiku takes the basic web search tool; the _20260209 variant is Sonnet/Opus+ only
-        tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}],
+        tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 3},
+               # fetch reads the producer's page itself, not just a search snippet; capped to keep each lookup cheap
+               {"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": 2, "max_content_tokens": 15000}],
         output_format=WineInfo,
         messages=[{"role": "user", "content": PROMPT.format(name=name, vintage=vintage)}],
     )
