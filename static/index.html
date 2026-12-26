@@ -55,7 +55,8 @@
   #soon h3 { margin:0 0 6px; font:600 18px var(--serif); color:var(--wine); }
   #soon ul { margin:0; padding-left:18px; } #soon li { margin:4px 0; }
   #csv-btn { float:right; margin-left:8px; }
-  .toolbar { flex-direction:row; align-items:center; margin-bottom:8px; }
+  .toolbar { flex-direction:row; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  #search { width:100%; max-width:420px; }
   .table-wrap { overflow-x:auto; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
@@ -212,6 +213,7 @@
     </div>
     <div class="card table-wrap">
       <button class="btn ghost" id="csv-btn" onclick="downloadCsv()">Download CSV</button>
+      <label class="toolbar"><input id="search" type="search" placeholder="Search wine, producer, region, grape…" aria-label="Search the cellar" oninput="renderTables()"></label>
       <label class="toolbar">Show&nbsp;
         <select id="loc-filter" onchange="renderTables()"><option value="">Everywhere</option><option>Cellar</option><option>Fridge</option></select>
         &nbsp;&nbsp;Sort by&nbsp;
@@ -439,10 +441,14 @@ function downloadCsv() {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+// Accent- and case-insensitive, so "chateau" finds "Château".
+const fold = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const matchesSearch = (w, q) => !q || fold([w.name, w.vintage, w.info.producer, w.info.country, w.info.region, w.info.grapes, w.info.style].join(' ')).includes(q);
 
 function renderTables() {
   const f = $('loc-filter').value, byName = (a, b) => a.name.localeCompare(b.name), by = SORTS[$('sort-by').value];
-  const list = inStock().filter(w => (!f || loc(w) === f) && inPriceBand(w, $('price-filter').value)).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
+  const q = fold($('search').value.trim());
+  const list = inStock().filter(w => (!f || loc(w) === f) && inPriceBand(w, $('price-filter').value) && matchesSearch(w, q)).sort((a, b) => by(a, b) || byName(a, b)), out = outOfStock().sort(byName);
   $('rows').innerHTML = rowsHtml(list);
   // windows are whole years ending 31 Dec, so "ends within 3 months" = drink_to before the year it is in 3 months' time
   const in3Months = new Date(); in3Months.setMonth(in3Months.getMonth() + 3);
